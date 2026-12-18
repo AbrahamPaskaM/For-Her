@@ -1,0 +1,117 @@
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
+import { createGrassBladeGeometry, createGrassMaterial } from '../../three/grassShader';
+import { GARDEN_CONFIG } from '../../config/gardenConfig';
+import { fbm2D, getTerrainHeight, mulberry32 } from '../../utils/noise';
+
+export default function GrassField({
+  nightProgressRef,
+  windIntensity,
+  snowEnabled,
+  cursorPosRef,
+  cursorActiveRef,
+  qualityPreset,
+}) {
+  const meshRef = useRef();
+  const matRef = useRef();
+  const count = qualityPreset.grassCount;
+
+  const geometry = useMemo(() => {
+    const geom = createGrassBladeGeometry();
+    const rng = mulberry32(1337);
+    const seeds = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      seeds[i * 3] = rng() * Math.PI * 2;
+      seeds[i * 3 + 1] = 0.72 + rng() * 0.56;
+      seeds[i * 3 + 2] = rng();
+    }
+    geom.setAttribute('aGrassSeed', new THREE.InstancedBufferAttribute(seeds, 3));
+    return geom;
+  }, [count]);
+  const material = useMemo(
+    () =>
+      createGrassMaterial({
+        sunsetFog: new THREE.Color(GARDEN_CONFIG.atmosphere.sunset.fogColor),
+        nightFog: new THREE.Color(GARDEN_CONFIG.atmosphere.night.fogColor),
+      }),
+    []
+  );
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+
+    const rng = mulberry32(7331);
+    const dummy = new THREE.Object3D();
+
+    for (let i = 0; i < count; i++) {
+      // Importance-sampled field: denser foreground & camera corridor, stretching toward horizon
+      const isForeground = i < count * 0.6;
+      let x;
+      let z;
+      if (isForeground) {
+        x = (rng() - 0.5) * 44;
+        z = -28 + rng() * 58;
+      } else {
+        x = (rng() - 0.5) * 145;
+        z = -95 + rng() * 140;
+      }
+
+      // Clump slightly with fBm so grass looks natural rather than uniform grid
+      const clump = fbm2D(x * 0.14, z * 0.14, 2);
+      const y = getTerrainHeight(x, z);
+
+      dummy.position.set(x, y - 0.02, z);
+      dummy.rotation.set(
+        (rng() - 0.5) * 0.18,
+        rng() * Math.PI * 2,
+        (rng() - 0.5) * 0.18
+      );
+      const s = (0.68 + rng() * 0.75) * (1.0 + clump * 0.25);
+      dummy.scale.set(0.85 + rng() * 0.45, s, 1.0);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [count]);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
+  useEffect(() => {
+    return () => {
+      material.dispose();
+    };
+  }, [material]);
+
+  useFrame(({ clock }) => {
+    if (!matRef.current) return;
+    matRef.current.uniforms.uTime.value = clock.elapsedTime;
+    matRef.current.uniforms.uWindIntensity.value = windIntensity;
+    matRef.current.uniforms.uNightProgress.value = nightProgressRef.current;
+    matRef.current.uniforms.uSnowEnabled.value = snowEnabled ? 1.0 : 0.25;
+    matRef.current.uniforms.uCursorPos.value.lerp(cursorPosRef.current, 0.18);
+    matRef.current.uniforms.uCursorActive.value = THREE.MathUtils.lerp(
+      matRef.current.uniforms.uCursorActive.value,
+      cursorActiveRef.current,
+      0.12
+    );
+  });
+
+  return (
+    <instancedMesh
+      key={`grass-${count}`}
+      ref={meshRef}
+      args={[geometry, null, count]}
+      frustumCulled={false}
+    >
+      <primitive object={material} ref={matRef} attach="material" />
+    </instancedMesh>
+  );
+}

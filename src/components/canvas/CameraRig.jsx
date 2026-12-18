@@ -6,17 +6,22 @@ import { GARDEN_CONFIG } from '../../config/gardenConfig';
 import { getTerrainHeight } from '../../utils/noise';
 
 /**
- * Orchestrates the GSAP 3-scene Christmas sequence, smooth mouse parallax,
- * drag-to-look (mouse + touch), and gentle free-exploration movement.
+ * Orchestrates the emotional Opening Sequence ("Open My Gift"),
+ * GSAP progressive reveals (camera glide, tree lights, snowfall, heart formation),
+ * mouse parallax, drag-to-look (mouse + touch), and Free Exploration controls.
  */
 export default function CameraRig({
+  giftOpened,
   cinematicMode,
   manualNightTarget,
   replaySignal,
   jumpToSceneSignal,
   nightProgressRef,
-  scene3ProgressRef,
+  treeLightProgressRef,
+  snowRevealRef,
+  heartFormProgressRef,
   onSceneChange,
+  onRevealStageChange,
   onDayNightSync,
 }) {
   const { camera, gl, size } = useThree();
@@ -26,8 +31,10 @@ export default function CameraRig({
   const lastJumpNonceRef = useRef(0);
   const animState = useRef({
     pathT: 0,
-    night: 0.85,
-    scene3: 1,
+    night: 0.92,
+    treeLight: 0.08,
+    snowReveal: 0.0,
+    heartForm: 0.0,
   });
 
   const pointerNorm = useRef({ x: 0, y: 0 });
@@ -37,30 +44,34 @@ export default function CameraRig({
   const lastPointer = useRef({ x: 0, y: 0 });
   const dragOffset = useRef({ yaw: 0, pitch: 0 });
   const freeLook = useRef({ yaw: 0, pitch: 0.08 });
-  const freePos = useRef(new THREE.Vector3(0.3, 1.8, 21));
+  const freePos = useRef(new THREE.Vector3(0.35, 1.5, 19.5));
   const keysPressed = useRef(new Set());
   const pinchDistRef = useRef(null);
 
   const prevCinematicRef = useRef(cinematicMode);
+  const giftOpenedRef = useRef(giftOpened);
+  const cinematicModeRef = useRef(cinematicMode);
+  giftOpenedRef.current = giftOpened;
+  cinematicModeRef.current = cinematicMode;
 
-  // Smooth flight path framing foreground flowers, glowing Christmas tree (mid-left), Moon & Giant Heart (sky)
+  // Smooth cinematic glide framing foreground flowers, pine Christmas tree (left), Ivory Moon (upper-left), & Heart (upper-right)
   const { posCurve, lookCurve } = useMemo(() => {
     const posPoints = [
-      new THREE.Vector3(0.45, getTerrainHeight(0.45, 20.5) + 1.48, 20.5),
-      new THREE.Vector3(-0.35, getTerrainHeight(-0.35, 13.5) + 1.56, 13.5),
-      new THREE.Vector3(0.55, getTerrainHeight(0.55, 6.0) + 1.72, 6.0),
-      new THREE.Vector3(-0.6, getTerrainHeight(-0.6, -1.5) + 1.98, -1.5),
-      new THREE.Vector3(0.35, getTerrainHeight(0.35, -6.0) + 2.25, -6.0),
-      new THREE.Vector3(0.15, getTerrainHeight(0.15, -8.5) + 2.4, -8.5),
+      new THREE.Vector3(0.35, getTerrainHeight(0.35, 19.5) + 1.25, 19.5),
+      new THREE.Vector3(-0.25, getTerrainHeight(-0.25, 13.0) + 1.38, 13.0),
+      new THREE.Vector3(0.45, getTerrainHeight(0.45, 6.0) + 1.55, 6.0),
+      new THREE.Vector3(-0.45, getTerrainHeight(-0.45, -0.5) + 1.78, -0.5),
+      new THREE.Vector3(0.25, getTerrainHeight(0.25, -5.0) + 2.02, -5.0),
+      new THREE.Vector3(0.1, getTerrainHeight(0.1, -7.5) + 2.15, -7.5),
     ];
 
     const lookPoints = [
-      new THREE.Vector3(-0.9, 6.4, -32.0),
-      new THREE.Vector3(-1.3, 6.3, -34.0),
-      new THREE.Vector3(-1.6, 6.4, -36.0),
-      new THREE.Vector3(-1.0, 7.6, -42.0),
-      new THREE.Vector3(0.2, 9.6, -48.0),
-      new THREE.Vector3(0.7, 10.6, -52.0),
+      new THREE.Vector3(-0.4, 5.2, -32.0),
+      new THREE.Vector3(-0.8, 5.6, -34.0),
+      new THREE.Vector3(-1.1, 6.0, -36.0),
+      new THREE.Vector3(-0.6, 7.0, -42.0),
+      new THREE.Vector3(0.2, 8.2, -48.0),
+      new THREE.Vector3(0.3, 8.8, -52.0),
     ];
 
     return {
@@ -73,7 +84,7 @@ export default function CameraRig({
   const tempLook = useMemo(() => new THREE.Vector3(), []);
   const tempDir = useMemo(() => new THREE.Vector3(), []);
 
-  // Build / rebuild GSAP Cinematic Timeline
+  // Build GSAP Opening Sequence & 3-Chapter Journey
   useEffect(() => {
     if (manualTweenRef.current) {
       manualTweenRef.current.kill();
@@ -83,51 +94,71 @@ export default function CameraRig({
       timelineRef.current.kill();
     }
 
-    const { scene1Duration, scene2Duration, scene3Duration } = GARDEN_CONFIG.timings;
     const state = animState.current;
     state.pathT = 0;
-    state.night = 0.84; // Start directly in dreamy Christmas Midnight Purple
-    state.scene3 = 1;
+    state.night = 0.92;
+    state.treeLight = 0.08;
+    state.snowReveal = 0.0;
+    state.heartForm = 0.0;
 
     onSceneChange?.(1);
+    onRevealStageChange?.(0);
     onDayNightSync?.(true);
 
-    const tl = gsap.timeline({ paused: !cinematicMode });
+    const tl = gsap.timeline({ paused: true });
 
-    // Chapter I: Snowfall & Roses -> gradual deepening into rich midnight
-    tl.to(state, {
-      pathT: 0.36,
-      night: 0.94,
-      duration: scene1Duration,
-      ease: 'sine.inOut',
-      onStart: () => onSceneChange?.(1),
-    });
-
-    // Chapter II: Gliding nearer the glowing Christmas tree & gifts
-    tl.to(state, {
-      pathT: 0.76,
-      night: 1.0,
-      duration: scene2Duration,
-      ease: 'power1.inOut',
-      onStart: () => onSceneChange?.(2),
-    });
-
-    // Chapter III: Rising finale framing Christmas tree, Moon, Aurora & Giant Heart
+    // Slow emotional choreography after clicking "Open My Gift"
+    // 1. Camera glides gently forward across the snowy blooms
     tl.to(state, {
       pathT: 1.0,
       night: 1.0,
-      duration: scene3Duration,
+      duration: 24.0,
+      ease: 'sine.inOut',
+    }, 0);
+
+    // 2. Christmas tree lights illuminate progressively from bottom to star topper
+    tl.to(state, {
+      treeLight: 1.0,
+      duration: 4.5,
+      ease: 'power2.inOut',
+    }, 1.2);
+
+    // 3. Snow begins falling gently
+    tl.to(state, {
+      snowReveal: 1.0,
+      duration: 3.2,
+      ease: 'sine.out',
+    }, 1.8);
+
+    // 4. Giant Heart forms smoothly from golden & pink particles
+    tl.to(state, {
+      heartForm: 1.0,
+      duration: 5.2,
       ease: 'power2.out',
-      onStart: () => onSceneChange?.(3),
-    });
+      onStart: () => onSceneChange?.(2),
+    }, 3.8);
+
+    // 5. "Merry Christmas" fades in
+    tl.call(() => onRevealStageChange?.(1), null, 6.8);
+
+    // 6. "I LOVE YOU" & supporting message fade in underneath
+    tl.call(() => {
+      onSceneChange?.(3);
+      onRevealStageChange?.(2);
+    }, null, 8.8);
 
     timelineRef.current = tl;
+    if (giftOpenedRef.current && cinematicModeRef.current) {
+      tl.play(0);
+    }
+
     return () => tl.kill();
   }, [replaySignal]);
 
+  // Start GSAP timeline once visitor clicks "Open My Gift"
   useEffect(() => {
     const tl = timelineRef.current;
-    if (!tl) return;
+    if (!tl || !giftOpened) return;
 
     if (cinematicMode) {
       tl.play();
@@ -142,9 +173,9 @@ export default function CameraRig({
       freeLook.current.pitch = Math.asin(THREE.MathUtils.clamp(tempDir.y, -0.8, 0.85));
     }
     prevCinematicRef.current = cinematicMode;
-  }, [cinematicMode, camera, tempDir]);
+  }, [giftOpened, cinematicMode, camera, tempDir]);
 
-  // Jump directly to Scene 1 / 2 / 3 when user selects a chapter pill
+  // Jump directly to Chapter I / II / III in Explore mode
   useEffect(() => {
     if (!jumpToSceneSignal || !timelineRef.current) return;
     const { scene, nonce } = jumpToSceneSignal;
@@ -157,17 +188,17 @@ export default function CameraRig({
     }
 
     const tl = timelineRef.current;
-    const { scene1Duration, scene2Duration } = GARDEN_CONFIG.timings;
-
     if (scene === 1) {
-      tl.seek(0.1);
+      tl.seek(2.5);
       onSceneChange?.(1);
     } else if (scene === 2) {
-      tl.seek(scene1Duration + 2.0);
+      tl.seek(11.0);
       onSceneChange?.(2);
+      onRevealStageChange?.(2);
     } else if (scene === 3) {
-      tl.seek(scene1Duration + scene2Duration + 3.5);
+      tl.seek(22.0);
       onSceneChange?.(3);
+      onRevealStageChange?.(2);
     }
     onDayNightSync?.(true);
 
@@ -180,9 +211,9 @@ export default function CameraRig({
       freeLook.current.yaw = Math.atan2(-tempDir.x, -tempDir.z);
       freeLook.current.pitch = Math.asin(THREE.MathUtils.clamp(tempDir.y, -0.8, 0.85));
     }
-  }, [jumpToSceneSignal, cinematicMode, onSceneChange, onDayNightSync, posCurve, lookCurve, tempLook, tempDir]);
+  }, [jumpToSceneSignal, cinematicMode, onSceneChange, onRevealStageChange, onDayNightSync, posCurve, lookCurve, tempLook, tempDir]);
 
-  // Manual Winter Dusk / Midnight Night toggle tweens nightProgress smoothly via GSAP
+  // Manual Winter Dusk / Midnight Night toggle
   useEffect(() => {
     if (manualNightTarget === null) return;
     if (manualTweenRef.current) {
@@ -204,7 +235,7 @@ export default function CameraRig({
       pointerNorm.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNorm.current.y = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
 
-      if (!isDragging.current) return;
+      if (!isDragging.current || !giftOpened) return;
       const dx = e.clientX - lastPointer.current.x;
       const dy = e.clientY - lastPointer.current.y;
       lastPointer.current.x = e.clientX;
@@ -244,7 +275,7 @@ export default function CameraRig({
     };
 
     const handleWheel = (e) => {
-      if (cinematicMode) return;
+      if (cinematicMode || !giftOpened) return;
       const step = -e.deltaY * 0.004;
       const forward = new THREE.Vector3(
         -Math.sin(freeLook.current.yaw),
@@ -255,7 +286,7 @@ export default function CameraRig({
     };
 
     const handleTouchMove = (e) => {
-      if (e.touches.length === 2 && !cinematicMode) {
+      if (e.touches.length === 2 && !cinematicMode && giftOpened) {
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
         const dist = Math.hypot(dx, dy);
@@ -298,22 +329,24 @@ export default function CameraRig({
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [gl, cinematicMode]);
+  }, [gl, cinematicMode, giftOpened]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
 
-    // Responsive FOV: widen smoothly on portrait mobile screens so tree, flowers, moon, and heart fit cleanly
+    // Adaptive portrait FOV so mobile phones frame flowers, tree, moon, and heart comfortably
     const aspect = size.width / Math.max(1, size.height);
     const portraitBlend = aspect < 1.0 ? Math.min(1, Math.max(0, (1.0 - aspect) / 0.54)) : 0;
-    const targetFov = THREE.MathUtils.lerp(50, 68, portraitBlend);
+    const targetFov = THREE.MathUtils.lerp(48, 66, portraitBlend);
     if (Math.abs(camera.fov - targetFov) > 0.08) {
       camera.fov = targetFov;
       camera.updateProjectionMatrix();
     }
 
     nightProgressRef.current = animState.current.night;
-    scene3ProgressRef.current = animState.current.scene3;
+    treeLightProgressRef.current = animState.current.treeLight;
+    snowRevealRef.current = animState.current.snowReveal;
+    heartFormProgressRef.current = animState.current.heartForm;
 
     parallaxSmoothed.current.x = THREE.MathUtils.lerp(
       parallaxSmoothed.current.x,
@@ -335,8 +368,8 @@ export default function CameraRig({
       posCurve.getPoint(animState.current.pathT, tempPos);
       lookCurve.getPoint(animState.current.pathT, tempLook);
 
-      tempPos.x += parallaxSmoothed.current.x * 0.42;
-      tempPos.y += parallaxSmoothed.current.y * 0.16;
+      tempPos.x += parallaxSmoothed.current.x * 0.36;
+      tempPos.y += parallaxSmoothed.current.y * 0.14;
 
       camera.position.lerp(tempPos, Math.min(1, dt * 5.5));
 
@@ -344,9 +377,9 @@ export default function CameraRig({
       const baseYaw = Math.atan2(-tempDir.x, -tempDir.z);
       const basePitch = Math.asin(THREE.MathUtils.clamp(tempDir.y, -0.85, 0.85));
 
-      const finalYaw = baseYaw + dragOffset.current.yaw - parallaxSmoothed.current.x * 0.09;
+      const finalYaw = baseYaw + dragOffset.current.yaw - parallaxSmoothed.current.x * 0.08;
       const finalPitch = THREE.MathUtils.clamp(
-        basePitch + dragOffset.current.pitch + parallaxSmoothed.current.y * 0.06,
+        basePitch + dragOffset.current.pitch + parallaxSmoothed.current.y * 0.05,
         -0.45,
         0.85
       );
@@ -354,9 +387,9 @@ export default function CameraRig({
       camera.rotation.order = 'YXZ';
       camera.rotation.y = finalYaw;
       camera.rotation.x = finalPitch;
-      camera.rotation.z = parallaxSmoothed.current.x * -0.015;
+      camera.rotation.z = parallaxSmoothed.current.x * -0.012;
     } else {
-      const moveSpeed = 5.5 * dt;
+      const moveSpeed = 5.2 * dt;
       const yaw = freeLook.current.yaw;
       const fwdX = -Math.sin(yaw);
       const fwdZ = -Math.cos(yaw);
@@ -381,10 +414,10 @@ export default function CameraRig({
         freePos.current.z -= rightZ * moveSpeed;
       }
 
-      freePos.current.x = THREE.MathUtils.clamp(freePos.current.x, -42, 42);
-      freePos.current.z = THREE.MathUtils.clamp(freePos.current.z, -38, 34);
+      freePos.current.x = THREE.MathUtils.clamp(freePos.current.x, -40, 40);
+      freePos.current.z = THREE.MathUtils.clamp(freePos.current.z, -36, 32);
       const groundH = getTerrainHeight(freePos.current.x, freePos.current.z);
-      freePos.current.y = THREE.MathUtils.lerp(freePos.current.y, groundH + 1.85, dt * 4.5);
+      freePos.current.y = THREE.MathUtils.lerp(freePos.current.y, groundH + 1.65, dt * 4.5);
 
       camera.position.lerp(freePos.current, Math.min(1, dt * 6.0));
       camera.rotation.order = 'YXZ';

@@ -23,7 +23,7 @@ export function createFlowerMaterial({
       uMoonColor: { value: moonColor.clone() },
       uSunsetFogColor: { value: sunsetFog.clone() },
       uNightFogColor: { value: nightFog.clone() },
-      uFogDensity: { value: 0.0125 },
+      uFogDensity: { value: 0.013 },
     },
     vertexShader: /* glsl */ `
       attribute float aPart;
@@ -98,9 +98,9 @@ export function createFlowerMaterial({
 
         vec4 worldPosition = modelMatrix * instanceMatrix * vec4(localPos, 1.0);
 
-        // Multi-octave winter breeze wave
-        float windStrength = 0.04 + uWindIntensity * 0.18;
-        float heightFactor = clamp(position.y / 0.8, 0.0, 1.25);
+        // Multi-octave winter breeze wave scaled cleanly for 0.5m stems
+        float windStrength = 0.03 + uWindIntensity * 0.14;
+        float heightFactor = clamp(position.y / 0.55, 0.0, 1.2);
         float bendCurve = heightFactor * heightFactor;
 
         float wavePhase = worldPosition.x * 0.24 + worldPosition.z * 0.18 - uTime * (1.15 + uWindIntensity * 1.35);
@@ -160,71 +160,68 @@ export function createFlowerMaterial({
         vec3 moonL = normalize(uMoonDir);
         vec3 L = normalize(mix(sunL, moonL, uNightProgress));
 
-        vec3 keyColor = mix(uSunColor * 1.25, uMoonColor * 1.2, uNightProgress);
-        vec3 skyAmbient = mix(vec3(0.38, 0.24, 0.42), vec3(0.18, 0.13, 0.30), uNightProgress);
-        vec3 groundBounce = mix(vec3(0.14, 0.11, 0.16), vec3(0.07, 0.06, 0.13), uNightProgress);
+        vec3 keyColor = mix(uSunColor * 1.18, uMoonColor * 1.05, uNightProgress);
+        vec3 skyAmbient = mix(vec3(0.36, 0.24, 0.42), vec3(0.22, 0.16, 0.34), uNightProgress);
+        vec3 groundBounce = mix(vec3(0.16, 0.12, 0.20), vec3(0.10, 0.08, 0.17), uNightProgress);
 
         // Warm golden spill from the Christmas tree in middle distance
         vec3 toTree = uTreeLightPos - vWorldPos;
         float treeDist = length(toTree);
-        float treeFalloff = exp(-treeDist * 0.085) * 0.72;
-        vec3 treeWarmth = vec3(0.91, 0.79, 0.54) * treeFalloff * max(dot(N, normalize(toTree)) * 0.5 + 0.5, 0.2);
+        float treeFalloff = exp(-treeDist * 0.075) * 0.82;
+        vec3 treeWarmth = vec3(0.91, 0.79, 0.54) * treeFalloff * max(dot(N, normalize(toTree)) * 0.5 + 0.5, 0.25);
 
         float ndotl = dot(N, L);
         float wrapDiff = clamp((ndotl + 0.48) / 1.48, 0.0, 1.0);
         float hemi = N.y * 0.5 + 0.5;
         vec3 ambient = mix(groundBounce, skyAmbient, hemi);
 
-        float sss = pow(clamp(dot(V, -L), 0.0, 1.0), 2.8) * 0.68 + pow(1.0 - abs(dot(N, V)), 2.2) * 0.25;
+        float sss = pow(clamp(dot(V, -L), 0.0, 1.0), 2.8) * 0.62 + pow(1.0 - abs(dot(N, V)), 2.2) * 0.22;
         vec3 H = normalize(L + V);
-        float spec = pow(max(dot(N, H), 0.0), 22.0) * 0.26;
+        float spec = pow(max(dot(N, H), 0.0), 22.0) * 0.22;
 
         vec3 baseAlbedo;
         float translucency = 0.0;
         vec3 emissive = vec3(0.0);
 
-        // Selective frost/snow dust on upward-facing leaves & selected outer petal tips
-        vec3 snowWhite = vec3(1.0, 0.973, 0.941); // #FFF8F0
+        vec3 snowWhite = vec3(0.98, 0.96, 0.94); // #FFF9F2
 
         if (vPart < 0.5) {
-          // Pine-green winter stems & leaves (#174C3A) with subtle snow frost on upper leaf faces
-          float heightAO = smoothstep(0.0, 0.42, vLocalY);
-          vec3 deepPine = vec3(0.055, 0.19, 0.14);
-          vec3 pineLeaf = vec3(0.09, 0.30, 0.227);
+          // Pine-green winter stems & leaves (#174C35) with subtle snow on selected leaves
+          float heightAO = smoothstep(-0.04, 0.32, vLocalY);
+          vec3 deepPine = vec3(0.055, 0.18, 0.13);
+          vec3 pineLeaf = vec3(0.09, 0.30, 0.21); // #174C35
           baseAlbedo = mix(deepPine, pineLeaf, clamp(vPetalData.y * 0.7 + heightAO * 0.4, 0.0, 1.0));
 
-          float leafSnow = smoothstep(0.45, 0.9, N.y) * smoothstep(0.35, 0.9, vSnowTrait) * 0.55 * uSnowEnabled;
+          float leafSnow = smoothstep(0.52, 0.92, N.y) * smoothstep(0.50, 0.92, vSnowTrait) * 0.44 * uSnowEnabled;
           baseAlbedo = mix(baseAlbedo, snowWhite, leafSnow);
-          translucency = 0.28;
+          translucency = 0.26;
         } else if (vPart < 1.5) {
           // Petals: rich velvet heart to luminous edge
           float v = vPetalData.y;
           float u = vPetalData.x;
           float vein = sin(u * 16.0 + v * 4.0) * 0.025 * v;
-          vec3 deepHeart = vColor * vec3(0.56, 0.44, 0.52);
-          vec3 softEdge = mix(vColor * 1.12, snowWhite, 0.22);
+          vec3 deepHeart = vColor * vec3(0.58, 0.45, 0.54);
+          vec3 softEdge = mix(vColor * 1.1, snowWhite, 0.16);
           baseAlbedo = mix(deepHeart, softEdge, smoothstep(0.05, 0.95, v)) + vein;
 
-          // Subtle snow accumulation on selected flower petal crowns & rims
-          float petalSnowMask = smoothstep(0.42, 0.92, N.y) * smoothstep(0.45, 0.95, v) * smoothstep(0.38, 0.95, vSnowTrait);
-          baseAlbedo = mix(baseAlbedo, snowWhite, petalSnowMask * 0.68 * uSnowEnabled);
-          translucency = 0.85;
+          // Subtle snow dusting ONLY on selected petal rims so colorful blooms stay vivid
+          float petalSnowMask = smoothstep(0.55, 0.94, N.y) * smoothstep(0.62, 0.98, v) * smoothstep(0.65, 0.98, vSnowTrait);
+          baseAlbedo = mix(baseAlbedo, snowWhite, petalSnowMask * 0.34 * uSnowEnabled);
+          translucency = 0.82;
 
           float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.5);
           float bloomPulse = vBloom * (0.65 + 0.35 * sin(uTime * 4.5 + vSeed));
-          vec3 glowTint = mix(vec3(0.96, 0.66, 0.78), vec3(0.91, 0.79, 0.54), 0.35);
-          emissive += glowTint * (bloomPulse * (0.65 + fresnel * 0.95) + vHoverGlow * 0.34 * (0.4 + fresnel));
+          vec3 glowTint = mix(vec3(0.85, 0.55, 0.67), vec3(0.91, 0.79, 0.54), 0.4);
+          emissive += glowTint * (bloomPulse * (0.52 + fresnel * 0.75) + vHoverGlow * 0.28 * (0.4 + fresnel));
 
-          // Moonlight & fairy-light pearl shimmer on winter petals
-          emissive += vColor * uNightProgress * (0.11 + fresnel * 0.18) * (0.65 + 0.35 * uParticlesGlow);
-          emissive += snowWhite * petalSnowMask * 0.12 * uSnowEnabled;
+          // Controlled nocturnal petal luminance so colors stay rich against snow
+          emissive += vColor * uNightProgress * (0.09 + fresnel * 0.12) * (0.65 + 0.35 * uParticlesGlow);
         } else {
-          // Champagne-gold center dome
           float domeGrad = smoothstep(0.4, 1.0, vPetalData.y);
           float grain = 0.92 + 0.08 * sin(vPetalData.z * 24.0 + vPetalData.y * 30.0);
           baseAlbedo = mix(vec3(0.62, 0.44, 0.16), vec3(0.91, 0.79, 0.54), domeGrad) * grain;
           translucency = 0.2;
-          emissive += vec3(0.91, 0.79, 0.54) * (0.12 + vBloom * 0.45 + vHoverGlow * 0.22);
+          emissive += vec3(0.91, 0.79, 0.54) * (0.1 + vBloom * 0.35 + vHoverGlow * 0.18);
         }
 
         vec3 lit = baseAlbedo * (ambient + keyColor * wrapDiff + treeWarmth)

@@ -136,9 +136,9 @@ export default function ChristmasDecorations({ qualityPreset }) {
             float halo = exp(-d * 4.5) * 0.48;
             vec3 gold = vec3(0.91, 0.79, 0.54);
             vec3 warmWhite = vec3(1.0, 0.96, 0.88);
-            vec3 pink = vec3(0.96, 0.66, 0.78);
-            vec3 col = vTint > 0.78 ? pink : mix(gold, warmWhite, core);
-            gl_FragColor = vec4(col * 1.55, (core + halo) * vAlpha);
+            vec3 rose = vec3(0.85, 0.55, 0.67);
+            vec3 col = vTint > 0.78 ? rose : mix(gold, warmWhite, core);
+            gl_FragColor = vec4(col * 0.92, (core + halo) * vAlpha);
           }
         `,
       }),
@@ -188,9 +188,9 @@ export default function ChristmasDecorations({ qualityPreset }) {
     // Populate scattered glowing garden ornaments
     if (gardenOrnamentsRef.current) {
       const palette = [
-        new THREE.Color('#C83E52'),
+        new THREE.Color('#A82E43'),
         new THREE.Color('#E8C98A'),
-        new THREE.Color('#F5A9C8'),
+        new THREE.Color('#D98BAA'),
       ];
       ornamentCoords.forEach((o, i) => {
         dummy.position.set(o.x, o.y, o.z);
@@ -287,8 +287,8 @@ export default function ChristmasDecorations({ qualityPreset }) {
         <meshStandardMaterial
           roughness={0.22}
           metalness={0.62}
-          emissive="#8a5664"
-          emissiveIntensity={0.42}
+          emissive="#5e3a46"
+          emissiveIntensity={0.22}
         />
       </instancedMesh>
 
@@ -320,7 +320,7 @@ export default function ChristmasDecorations({ qualityPreset }) {
         <meshStandardMaterial
           color="#E8C98A"
           emissive="#E8C98A"
-          emissiveIntensity={1.15}
+          emissiveIntensity={0.65}
           roughness={0.25}
           metalness={0.65}
         />
@@ -330,9 +330,9 @@ export default function ChristmasDecorations({ qualityPreset }) {
       <instancedMesh ref={ribbonsRef} args={[undefined, undefined, posts.length]}>
         <torusKnotGeometry args={[0.068, 0.018, 14, 5, 2, 3]} />
         <meshStandardMaterial
-          color="#C83E52"
-          emissive="#C83E52"
-          emissiveIntensity={0.35}
+          color="#A82E43"
+          emissive="#A82E43"
+          emissiveIntensity={0.22}
           roughness={0.35}
         />
       </instancedMesh>
@@ -341,24 +341,24 @@ export default function ChristmasDecorations({ qualityPreset }) {
       <group position={frontGiftPos} rotation={[0, -0.32, 0]}>
         <mesh position={[0, 0.14, 0]}>
           <boxGeometry args={[0.34, 0.28, 0.34]} />
-          <meshStandardMaterial color="#C83E52" roughness={0.4} />
+          <meshStandardMaterial color="#A82E43" roughness={0.42} />
         </mesh>
         <mesh position={[0, 0.145, 0]}>
           <boxGeometry args={[0.355, 0.29, 0.06]} />
-          <meshStandardMaterial color="#E8C98A" emissive="#E8C98A" emissiveIntensity={0.25} metalness={0.5} />
+          <meshStandardMaterial color="#E8C98A" emissive="#E8C98A" emissiveIntensity={0.18} metalness={0.5} />
         </mesh>
         <mesh position={[0, 0.145, 0]}>
           <boxGeometry args={[0.06, 0.29, 0.355]} />
-          <meshStandardMaterial color="#E8C98A" emissive="#E8C98A" emissiveIntensity={0.25} metalness={0.5} />
+          <meshStandardMaterial color="#E8C98A" emissive="#E8C98A" emissiveIntensity={0.18} metalness={0.5} />
         </mesh>
 
         <mesh position={[0.32, 0.1, 0.16]} rotation={[0, 0.5, 0]}>
           <boxGeometry args={[0.24, 0.2, 0.24]} />
-          <meshStandardMaterial color="#FFF8F0" roughness={0.38} />
+          <meshStandardMaterial color="#FFF9F2" roughness={0.4} />
         </mesh>
         <mesh position={[0.32, 0.105, 0.16]} rotation={[0, 0.5, 0]}>
           <boxGeometry args={[0.252, 0.21, 0.045]} />
-          <meshStandardMaterial color="#C83E52" emissive="#C83E52" emissiveIntensity={0.25} />
+          <meshStandardMaterial color="#A82E43" emissive="#A82E43" emissiveIntensity={0.18} />
         </mesh>
       </group>
     </group>

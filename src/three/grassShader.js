@@ -10,8 +10,8 @@ export function createGrassBladeGeometry() {
   const normals = [];
   const indices = [];
 
-  const baseWidth = 0.032;
-  const height = 0.46;
+  const baseWidth = 0.042;
+  const height = 0.34;
 
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
@@ -140,18 +140,17 @@ export function createGrassMaterial({
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 L = normalize(mix(normalize(uSunDir), normalize(uMoonDir), uNightProgress));
 
-        // Pine green (#174C3A) meadow blades with frosted snow-white tips on selected tufts
+        // Pine green (#174C35) meadow tufts with subtle frost on selected blade tips
         vec3 dayRoot = vec3(0.045, 0.15, 0.11);
-        vec3 dayTip = mix(vec3(0.09, 0.30, 0.227), vec3(0.18, 0.38, 0.27), vTint);
-        vec3 nightRoot = vec3(0.03, 0.09, 0.09);
-        vec3 nightTip = mix(vec3(0.09, 0.26, 0.21), vec3(0.16, 0.33, 0.28), vTint);
+        vec3 dayTip = mix(vec3(0.09, 0.30, 0.21), vec3(0.16, 0.38, 0.25), vTint);
+        vec3 nightRoot = vec3(0.04, 0.11, 0.09);
+        vec3 nightTip = mix(vec3(0.09, 0.30, 0.21), vec3(0.16, 0.36, 0.26), vTint);
 
         vec3 rootCol = mix(dayRoot, nightRoot, uNightProgress);
         vec3 tipCol = mix(dayTip, nightTip, uNightProgress);
 
-        // Snow frost dusting on upper blades when snow is enabled
-        vec3 snowWhite = vec3(1.0, 0.973, 0.941);
-        float frostMask = smoothstep(0.55, 0.98, vHeight) * smoothstep(0.56, 0.96, vTint) * 0.65 * uSnowEnabled;
+        vec3 snowWhite = vec3(0.95, 0.93, 0.92);
+        float frostMask = smoothstep(0.62, 0.98, vHeight) * smoothstep(0.62, 0.96, vTint) * 0.48 * uSnowEnabled;
         vec3 baseCol = mix(mix(rootCol, tipCol, smoothstep(0.0, 0.92, vHeight)), snowWhite, frostMask);
 
         float wrap = clamp((dot(N, L) + 0.55) / 1.55, 0.0, 1.0);

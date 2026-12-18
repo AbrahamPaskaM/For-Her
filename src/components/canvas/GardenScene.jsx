@@ -55,30 +55,16 @@ function PostEffects({ qualityPreset }) {
     return null;
   }
 
-  if (qualityPreset.postprocessing === 'minimal') {
+  if (qualityPreset.postprocessing === 'minimal' || qualityPreset.postprocessing === 'bloom') {
     return (
       <EffectComposer multisampling={0}>
         <Bloom
-          intensity={0.68}
-          luminanceThreshold={0.78}
-          luminanceSmoothing={0.28}
+          intensity={0.42}
+          luminanceThreshold={0.85}
+          luminanceSmoothing={0.35}
           mipmapBlur
         />
-        <Vignette eskil={false} offset={0.22} darkness={0.44} />
-      </EffectComposer>
-    );
-  }
-
-  if (qualityPreset.postprocessing === 'bloom') {
-    return (
-      <EffectComposer multisampling={0}>
-        <Bloom
-          intensity={0.82}
-          luminanceThreshold={0.74}
-          luminanceSmoothing={0.32}
-          mipmapBlur
-        />
-        <Vignette eskil={false} offset={0.22} darkness={0.46} />
+        <Vignette eskil={false} offset={0.22} darkness={0.42} />
       </EffectComposer>
     );
   }
@@ -88,22 +74,23 @@ function PostEffects({ qualityPreset }) {
       <DepthOfField
         focusDistance={18}
         focusRange={38}
-        bokehScale={1.2}
+        bokehScale={0.95}
         resolutionScale={0.65}
       />
       <Bloom
-        intensity={0.88}
-        luminanceThreshold={0.72}
-        luminanceSmoothing={0.34}
+        intensity={0.46}
+        luminanceThreshold={0.84}
+        luminanceSmoothing={0.36}
         mipmapBlur
       />
-      <Vignette eskil={false} offset={0.2} darkness={0.48} />
+      <Vignette eskil={false} offset={0.22} darkness={0.44} />
     </EffectComposer>
   );
 }
 
 export default function GardenScene({
   qualityPreset,
+  giftOpened,
   cinematicMode,
   manualNightTarget,
   replaySignal,
@@ -112,13 +99,17 @@ export default function GardenScene({
   snowEnabled,
   particlesEnabled,
   onSceneChange,
+  onRevealStageChange,
   onDayNightSync,
   onHeartExplode,
   onReady,
   onAutoDowngrade,
   onContextLost,
 }) {
-  const nightProgressRef = useRef(0.85);
+  const nightProgressRef = useRef(0.92);
+  const treeLightProgressRef = useRef(0.08);
+  const snowRevealRef = useRef(0.0);
+  const heartFormProgressRef = useRef(0.0);
   const scene3ProgressRef = useRef(1);
   const cursorPosRef = useRef(new THREE.Vector3(0, -100, 0));
   const cursorActiveRef = useRef(0);
@@ -152,12 +143,12 @@ export default function GardenScene({
   return (
     <Canvas
       dpr={qualityPreset.dpr}
-      camera={{ fov: 50, near: 0.12, far: 420, position: [0.45, 1.8, 20.5] }}
+      camera={{ fov: 48, near: 0.12, far: 420, position: [0.35, 1.5, 19.5] }}
       gl={{
         antialias: qualityPreset.tier === 'high',
         powerPreference: 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.08,
+        toneMappingExposure: 1.02,
       }}
       onCreated={({ gl }) => {
         const canvasEl = gl.domElement;
@@ -169,12 +160,11 @@ export default function GardenScene({
       }}
       className="w-full h-full touch-none"
     >
-      <color attach="background" args={['#211633']} />
+      <color attach="background" args={['#17152B']} />
 
-      {/* Soft lighting for PBR ornaments, gifts, ribbons, bells, and Christmas tree */}
-      <hemisphereLight args={['#b99ef5', '#211633', 0.95]} />
-      <directionalLight position={[-10, 18, -28]} color="#e8dcff" intensity={1.15} />
-      <directionalLight position={[12, 8, 16]} color="#f5a9c8" intensity={0.45} />
+      <hemisphereLight args={['#a995df', '#17152B', 0.85]} />
+      <directionalLight position={[-10, 18, -28]} color="#e6dbf8" intensity={1.0} />
+      <directionalLight position={[12, 8, 16]} color="#d98baa" intensity={0.35} />
 
       <Suspense fallback={null}>
         <RuntimeGovernor
@@ -185,13 +175,17 @@ export default function GardenScene({
         />
 
         <CameraRig
+          giftOpened={giftOpened}
           cinematicMode={cinematicMode}
           manualNightTarget={manualNightTarget}
           replaySignal={replaySignal}
           jumpToSceneSignal={jumpToSceneSignal}
           nightProgressRef={nightProgressRef}
-          scene3ProgressRef={scene3ProgressRef}
+          treeLightProgressRef={treeLightProgressRef}
+          snowRevealRef={snowRevealRef}
+          heartFormProgressRef={heartFormProgressRef}
           onSceneChange={onSceneChange}
+          onRevealStageChange={onRevealStageChange}
           onDayNightSync={onDayNightSync}
         />
 
@@ -234,6 +228,7 @@ export default function GardenScene({
 
         <ChristmasTree
           nightProgressRef={nightProgressRef}
+          treeLightProgressRef={treeLightProgressRef}
           snowEnabled={snowEnabled}
           qualityPreset={qualityPreset}
         />
@@ -242,6 +237,7 @@ export default function GardenScene({
 
         <SnowSystem
           snowEnabled={snowEnabled}
+          snowRevealRef={snowRevealRef}
           windIntensity={windIntensity}
           qualityPreset={qualityPreset}
         />
@@ -257,8 +253,8 @@ export default function GardenScene({
 
         <GlowingHeart
           nightProgressRef={nightProgressRef}
+          heartFormProgressRef={heartFormProgressRef}
           qualityPreset={qualityPreset}
-          replaySignal={replaySignal}
           onHeartExplode={handleHeartExplodeInternal}
         />
 

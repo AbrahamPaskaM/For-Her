@@ -45,23 +45,41 @@ export default function GrassField({
     const rng = mulberry32(7331);
     const dummy = new THREE.Object3D();
 
+    const patchRng = mulberry32(7331);
+    const grassPatches = [];
+    for (let p = 0; p < 22; p++) {
+      grassPatches.push({
+        x: (patchRng() - 0.5) * 24,
+        z: -22 + patchRng() * 46,
+        r: 1.8 + patchRng() * 2.5,
+      });
+    }
+
     for (let i = 0; i < count; i++) {
-      const fgRatio = qualityPreset.tier === 'low' ? 0.75 : 0.6;
+      const fgRatio = qualityPreset.tier === 'low' ? 0.78 : 0.64;
       const isForeground = i < count * fgRatio;
       let x;
       let z;
       if (isForeground) {
-        x = (rng() - 0.5) * (qualityPreset.tier === 'low' ? 32 : 44);
-        z = -28 + rng() * 56;
+        if (rng() < 0.58) {
+          const patch = grassPatches[i % grassPatches.length];
+          const ang = rng() * Math.PI * 2;
+          const rad = Math.sqrt(rng()) * patch.r;
+          x = patch.x + Math.cos(ang) * rad;
+          z = patch.z + Math.sin(ang) * rad;
+        } else {
+          x = (rng() - 0.5) * (qualityPreset.tier === 'low' ? 26 : 36);
+          z = -24 + rng() * 48;
+        }
       } else {
-        x = (rng() - 0.5) * 145;
-        z = -95 + rng() * 140;
+        x = (rng() - 0.5) * 125;
+        z = -90 + rng() * 130;
       }
 
       const clump = fbm2D(x * 0.14, z * 0.14, 2);
       const y = getTerrainHeight(x, z);
 
-      dummy.position.set(x, y - 0.02, z);
+      dummy.position.set(x, y - 0.03, z);
       dummy.rotation.set(
         (rng() - 0.5) * 0.18,
         rng() * Math.PI * 2,

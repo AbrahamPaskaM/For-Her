@@ -3,12 +3,12 @@ import { GARDEN_CONFIG } from '../../config/gardenConfig';
 export default function LoadingScreen({ visible }) {
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#211633] px-6 text-center transition-opacity duration-1000 ease-out ${
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#17152B] px-6 text-center transition-opacity duration-1000 ease-out ${
         visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
       aria-hidden={!visible}
     >
-      <div className="pointer-events-none absolute h-72 w-72 rounded-full bg-[#C83E52]/18 blur-3xl animate-gentle-pulse" />
+      <div className="pointer-events-none absolute h-72 w-72 rounded-full bg-[#A82E43]/16 blur-3xl animate-gentle-pulse" />
 
       <div className="relative mb-6 flex h-24 w-24 items-center justify-center">
         <svg
@@ -17,9 +17,9 @@ export default function LoadingScreen({ visible }) {
         >
           <defs>
             <linearGradient id="xmasPetalGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#FFF8F0" />
-              <stop offset="45%" stopColor="#F5A9C8" />
-              <stop offset="100%" stopColor="#C83E52" />
+              <stop offset="0%" stopColor="#FFF9F2" />
+              <stop offset="45%" stopColor="#D98BAA" />
+              <stop offset="100%" stopColor="#A82E43" />
             </linearGradient>
             <radialGradient id="xmasCoreGrad" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#FFF8F0" />

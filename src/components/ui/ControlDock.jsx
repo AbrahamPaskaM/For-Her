@@ -43,7 +43,7 @@ export default function ControlDock({
           cinematicMode ? 'opacity-0 -translate-y-3' : 'opacity-100 translate-y-0'
         }`}
       >
-        <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[#E8C98A]/35 bg-[#211633]/70 px-2.5 sm:px-3 py-1 backdrop-blur-xl shadow-[0_6px_24px_rgba(12,6,24,0.5)]">
+        <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[#E8C98A]/35 bg-[#17152B]/75 px-2.5 sm:px-3 py-1 backdrop-blur-xl shadow-[0_6px_24px_rgba(12,10,24,0.5)]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#E8C98A] shadow-[0_0_8px_rgba(232,201,138,0.9)]" />
           <span className="font-sans-ui text-[9px] sm:text-[10px] tracking-[0.14em] sm:tracking-[0.18em] uppercase text-[#FFF8F0]/85">
             <span className="sm:hidden">Explore</span>
@@ -51,7 +51,7 @@ export default function ControlDock({
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 rounded-full border border-[#E8C98A]/35 bg-[#211633]/70 p-0.5 sm:p-1 backdrop-blur-xl shadow-[0_6px_24px_rgba(12,6,24,0.5)]">
+        <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 rounded-full border border-[#E8C98A]/35 bg-[#17152B]/75 p-0.5 sm:p-1 backdrop-blur-xl shadow-[0_6px_24px_rgba(12,10,24,0.5)]">
           {[1, 2, 3].map((sceneNum) => (
             <button
               key={sceneNum}
@@ -60,8 +60,8 @@ export default function ControlDock({
               title={`Jump to Chapter ${sceneNum}`}
               className={`h-6 w-6 rounded-full font-serif-display text-xs transition-all cursor-pointer ${
                 currentScene === sceneNum
-                  ? 'bg-[#C83E52]/55 text-[#FFF8F0] border border-[#E8C98A]/45'
-                  : 'text-[#FFF8F0]/65 hover:text-[#FFF8F0] hover:bg-white/10'
+                  ? 'bg-[#A82E43]/60 text-[#FFF9F2] border border-[#E8C98A]/45'
+                  : 'text-[#FFF9F2]/65 hover:text-[#FFF9F2] hover:bg-white/10'
               }`}
             >
               {sceneNum === 1 ? 'I' : sceneNum === 2 ? 'II' : 'III'}
@@ -92,7 +92,7 @@ export default function ControlDock({
       <div className="fixed bottom-3 sm:bottom-5 left-1/2 z-30 -translate-x-1/2 flex flex-col-reverse sm:flex-row items-center gap-1.5 sm:gap-2 max-w-[94vw] pb-[env(safe-area-inset-bottom)]">
         {/* Secondary Environment Controls (stacked cleanly above primary bar on mobile when Explore is active) */}
         <div
-          className={`flex items-center gap-2 rounded-full border border-[#E8C98A]/35 bg-[#211633]/72 px-3 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,6,24,0.55)] transition-all duration-500 origin-bottom sm:origin-right ${
+          className={`flex items-center gap-2 rounded-full border border-[#E8C98A]/35 bg-[#17152B]/75 px-3 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,10,24,0.55)] transition-all duration-500 origin-bottom sm:origin-right ${
             cinematicMode
               ? 'opacity-0 scale-90 pointer-events-none max-h-0 sm:max-h-12 max-w-0 py-0 px-0 border-0 overflow-hidden'
               : 'opacity-100 scale-100 pointer-events-auto max-h-12'
@@ -149,7 +149,7 @@ export default function ControlDock({
         </div>
 
         {/* Compact Primary Christmas Control Capsule */}
-        <div className="flex items-center gap-1 rounded-full border border-[#E8C98A]/35 bg-[#211633]/72 px-2 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,6,24,0.55)]">
+        <div className="flex items-center gap-1 rounded-full border border-[#E8C98A]/35 bg-[#17152B]/78 px-2 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,10,24,0.55)]">
           {/* Music Toggle */}
           <button
             type="button"
@@ -158,8 +158,8 @@ export default function ControlDock({
             aria-label={soundEnabled ? 'Mute Christmas piano' : 'Play romantic Christmas piano'}
             className={`flex h-8 sm:h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
               soundEnabled
-                ? 'bg-[#C83E52]/50 text-[#FFF8F0] border border-[#E8C98A]/40'
-                : 'text-[#FFF8F0]/80 hover:bg-white/10 hover:text-[#FFF8F0]'
+                ? 'bg-[#A82E43]/55 text-[#FFF9F2] border border-[#E8C98A]/40'
+                : 'text-[#FFF9F2]/80 hover:bg-white/10 hover:text-[#FFF9F2]'
             }`}
           >
             {soundEnabled ? (

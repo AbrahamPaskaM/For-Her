@@ -31,7 +31,7 @@ export default function InteractionHint({ isMobile, cinematicMode }) {
             : 'opacity-85'
       }`}
     >
-      <p className="inline-block whitespace-nowrap rounded-full border border-[#E8C98A]/25 bg-[#211633]/55 px-3 sm:px-3.5 py-0.5 sm:py-1 font-sans-ui text-[10px] sm:text-[11px] tracking-[0.08em] sm:tracking-[0.12em] text-[#FFF8F0]/85 backdrop-blur-md">
+      <p className="inline-block whitespace-nowrap rounded-full border border-[#E8C98A]/25 bg-[#17152B]/65 px-3 sm:px-3.5 py-0.5 sm:py-1 font-sans-ui text-[10px] sm:text-[11px] tracking-[0.08em] sm:tracking-[0.12em] text-[#FFF9F2]/85 backdrop-blur-md">
         {hintText}
       </p>
     </div>

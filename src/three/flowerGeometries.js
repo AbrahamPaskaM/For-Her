@@ -55,7 +55,8 @@ class MeshBuilder {
       const t = i / segments;
       const cx = Math.sin(t * Math.PI * 0.85) * curveX;
       const cz = Math.sin(t * Math.PI * 0.75 + 0.4) * curveZ;
-      const cy = t * height;
+      // Extend stem root -0.06m below origin so sloped flowers never float
+      const cy = THREE.MathUtils.lerp(-0.06, height, t);
       const r = THREE.MathUtils.lerp(baseRadius, topRadius, t);
 
       if (i === segments) {
@@ -305,37 +306,46 @@ class MeshBuilder {
  */
 export function createRoseGeometry() {
   const b = new MeshBuilder();
-  const height = 0.72;
-  const curveX = 0.045;
-  const curveZ = 0.02;
+  const height = 0.50;
+  const curveX = 0.032;
+  const curveZ = 0.016;
 
   const anchor = b.addStem({
     height,
-    baseRadius: 0.014,
-    topRadius: 0.01,
+    baseRadius: 0.018,
+    topRadius: 0.012,
     curveX,
     curveZ,
     segments: 5,
     radialSegs: 5,
   });
 
-  // Two opposing botanical leaves along the upper-mid stem
+  // Three lush leaves grounding & framing the rose stem
   b.addLeaf({
-    origin: MeshBuilder.stemPoint(0.42, height, curveX, curveZ),
-    angle: 0.4,
+    origin: MeshBuilder.stemPoint(0.24, height, curveX, curveZ),
+    angle: 5.1,
     length: 0.17,
-    maxWidth: 0.062,
-    pitch: 0.52,
+    maxWidth: 0.066,
+    pitch: 0.45,
     droop: 0.3,
     anchor,
   });
   b.addLeaf({
-    origin: MeshBuilder.stemPoint(0.62, height, curveX, curveZ),
+    origin: MeshBuilder.stemPoint(0.46, height, curveX, curveZ),
+    angle: 0.45,
+    length: 0.165,
+    maxWidth: 0.062,
+    pitch: 0.5,
+    droop: 0.28,
+    anchor,
+  });
+  b.addLeaf({
+    origin: MeshBuilder.stemPoint(0.68, height, curveX, curveZ),
     angle: 3.45,
-    length: 0.145,
+    length: 0.14,
     maxWidth: 0.055,
-    pitch: 0.48,
-    droop: 0.25,
+    pitch: 0.46,
+    droop: 0.24,
     anchor,
   });
 
@@ -399,38 +409,38 @@ export function createRoseGeometry() {
  */
 export function createTulipGeometry() {
   const b = new MeshBuilder();
-  const height = 0.68;
-  const curveX = -0.032;
-  const curveZ = 0.028;
+  const height = 0.46;
+  const curveX = -0.022;
+  const curveZ = 0.02;
 
   const anchor = b.addStem({
     height,
-    baseRadius: 0.015,
-    topRadius: 0.011,
+    baseRadius: 0.018,
+    topRadius: 0.013,
     curveX,
     curveZ,
     segments: 5,
     radialSegs: 5,
   });
 
-  // Long sweeping basal tulip leaves
+  // Broad sweeping basal tulip leaves
   b.addLeaf({
-    origin: MeshBuilder.stemPoint(0.08, height, curveX, curveZ),
+    origin: MeshBuilder.stemPoint(0.06, height, curveX, curveZ),
     angle: 1.1,
-    length: 0.34,
-    maxWidth: 0.064,
-    pitch: 1.18,
-    droop: 0.16,
+    length: 0.31,
+    maxWidth: 0.072,
+    pitch: 1.08,
+    droop: 0.18,
     anchor,
     vSegs: 5,
   });
   b.addLeaf({
-    origin: MeshBuilder.stemPoint(0.14, height, curveX, curveZ),
+    origin: MeshBuilder.stemPoint(0.12, height, curveX, curveZ),
     angle: 4.1,
-    length: 0.29,
-    maxWidth: 0.056,
-    pitch: 1.1,
-    droop: 0.18,
+    length: 0.27,
+    maxWidth: 0.064,
+    pitch: 1.02,
+    droop: 0.2,
     anchor,
     vSegs: 5,
   });
@@ -490,36 +500,45 @@ export function createTulipGeometry() {
  */
 export function createCosmosGeometry() {
   const b = new MeshBuilder();
-  const height = 0.86;
-  const curveX = 0.058;
-  const curveZ = -0.035;
+  const height = 0.58;
+  const curveX = 0.038;
+  const curveZ = -0.024;
 
   const anchor = b.addStem({
     height,
-    baseRadius: 0.011,
-    topRadius: 0.007,
+    baseRadius: 0.014,
+    topRadius: 0.009,
     curveX,
     curveZ,
     segments: 5,
     radialSegs: 5,
   });
 
-  // Slender airy leaves
+  // Lush foliage along cosmos stem
   b.addLeaf({
-    origin: MeshBuilder.stemPoint(0.38, height, curveX, curveZ),
-    angle: 0.9,
+    origin: MeshBuilder.stemPoint(0.22, height, curveX, curveZ),
+    angle: 2.3,
     length: 0.16,
-    maxWidth: 0.036,
-    pitch: 0.6,
-    droop: 0.25,
+    maxWidth: 0.045,
+    pitch: 0.5,
+    droop: 0.26,
     anchor,
   });
   b.addLeaf({
-    origin: MeshBuilder.stemPoint(0.56, height, curveX, curveZ),
-    angle: 3.8,
-    length: 0.14,
-    maxWidth: 0.032,
+    origin: MeshBuilder.stemPoint(0.42, height, curveX, curveZ),
+    angle: 0.9,
+    length: 0.155,
+    maxWidth: 0.04,
     pitch: 0.55,
+    droop: 0.24,
+    anchor,
+  });
+  b.addLeaf({
+    origin: MeshBuilder.stemPoint(0.60, height, curveX, curveZ),
+    angle: 3.8,
+    length: 0.135,
+    maxWidth: 0.036,
+    pitch: 0.52,
     droop: 0.22,
     anchor,
   });
@@ -564,14 +583,14 @@ export function createCosmosGeometry() {
  */
 export function createDaisyGeometry() {
   const b = new MeshBuilder();
-  const height = 0.54;
-  const curveX = -0.028;
-  const curveZ = -0.024;
+  const height = 0.36;
+  const curveX = -0.02;
+  const curveZ = -0.018;
 
   const anchor = b.addStem({
     height,
-    baseRadius: 0.011,
-    topRadius: 0.007,
+    baseRadius: 0.014,
+    topRadius: 0.009,
     curveX,
     curveZ,
     segments: 4,
@@ -579,19 +598,28 @@ export function createDaisyGeometry() {
   });
 
   b.addLeaf({
-    origin: MeshBuilder.stemPoint(0.24, height, curveX, curveZ),
-    angle: 2.1,
+    origin: MeshBuilder.stemPoint(0.14, height, curveX, curveZ),
+    angle: 0.6,
     length: 0.14,
-    maxWidth: 0.044,
-    pitch: 0.45,
+    maxWidth: 0.048,
+    pitch: 0.4,
     droop: 0.28,
     anchor,
   });
   b.addLeaf({
-    origin: MeshBuilder.stemPoint(0.36, height, curveX, curveZ),
-    angle: 5.2,
+    origin: MeshBuilder.stemPoint(0.26, height, curveX, curveZ),
+    angle: 2.4,
+    length: 0.135,
+    maxWidth: 0.045,
+    pitch: 0.44,
+    droop: 0.28,
+    anchor,
+  });
+  b.addLeaf({
+    origin: MeshBuilder.stemPoint(0.40, height, curveX, curveZ),
+    angle: 5.0,
     length: 0.12,
-    maxWidth: 0.038,
+    maxWidth: 0.04,
     pitch: 0.42,
     droop: 0.26,
     anchor,
@@ -635,14 +663,14 @@ export function createDaisyGeometry() {
  */
 export function createLavenderGeometry() {
   const b = new MeshBuilder();
-  const height = 0.82;
-  const curveX = 0.04;
-  const curveZ = 0.035;
+  const height = 0.54;
+  const curveX = 0.028;
+  const curveZ = 0.024;
 
   const anchor = b.addStem({
     height,
-    baseRadius: 0.01,
-    topRadius: 0.005,
+    baseRadius: 0.014,
+    topRadius: 0.008,
     curveX,
     curveZ,
     segments: 6,
@@ -650,21 +678,30 @@ export function createLavenderGeometry() {
   });
 
   b.addLeaf({
-    origin: MeshBuilder.stemPoint(0.18, height, curveX, curveZ),
+    origin: MeshBuilder.stemPoint(0.14, height, curveX, curveZ),
     angle: 0.6,
-    length: 0.18,
-    maxWidth: 0.024,
-    pitch: 0.9,
-    droop: 0.15,
+    length: 0.17,
+    maxWidth: 0.032,
+    pitch: 0.85,
+    droop: 0.18,
     anchor,
   });
   b.addLeaf({
     origin: MeshBuilder.stemPoint(0.24, height, curveX, curveZ),
     angle: 3.7,
     length: 0.16,
-    maxWidth: 0.022,
-    pitch: 0.88,
-    droop: 0.15,
+    maxWidth: 0.028,
+    pitch: 0.85,
+    droop: 0.18,
+    anchor,
+  });
+  b.addLeaf({
+    origin: MeshBuilder.stemPoint(0.34, height, curveX, curveZ),
+    angle: 2.1,
+    length: 0.14,
+    maxWidth: 0.026,
+    pitch: 0.78,
+    droop: 0.18,
     anchor,
   });
 

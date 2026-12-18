@@ -37,7 +37,7 @@ export default function Terrain({
         uSnowEnabled: { value: 1 },
         uSunsetFogColor: { value: new THREE.Color(GARDEN_CONFIG.atmosphere.sunset.fogColor) },
         uNightFogColor: { value: new THREE.Color(GARDEN_CONFIG.atmosphere.night.fogColor) },
-        uFogDensity: { value: 0.0125 },
+        uFogDensity: { value: 0.013 },
         uSunDir: { value: new THREE.Vector3(0.28, 0.22, -0.93).normalize() },
         uMoonDir: { value: new THREE.Vector3(-0.18, 0.44, -0.88).normalize() },
         uTreeLightPos: { value: new THREE.Vector3(-4.8, 3.2, -22.5) },
@@ -86,20 +86,25 @@ export default function Terrain({
           vec3 L = normalize(mix(normalize(uSunDir), normalize(uMoonDir), uNightProgress));
           float diff = clamp(dot(N, L) * 0.65 + 0.35, 0.0, 1.0);
 
-          float patchTex = noise(vWorldPos.xz * 0.32) * 0.6 + noise(vWorldPos.xz * 1.35) * 0.4;
-          float snowDrift = smoothstep(0.46, 0.78, noise(vWorldPos.xz * 0.16 + 4.2)) * smoothstep(0.68, 0.96, N.y);
+          float patchTex = noise(vWorldPos.xz * 0.28) * 0.6 + noise(vWorldPos.xz * 1.15) * 0.4;
+          float snowField = noise(vWorldPos.xz * 0.11 + 4.2) * 0.65 + noise(vWorldPos.xz * 0.38 - 2.1) * 0.35;
+          float snowDrift = smoothstep(0.38, 0.72, snowField) * smoothstep(0.62, 0.94, N.y);
 
-          // Pine moss blended with soft snowy patches (#FFF8F0 tinted by midnight purple shadows)
-          vec3 pineGround = mix(vec3(0.04, 0.10, 0.08), vec3(0.08, 0.17, 0.13), patchTex);
-          vec3 snowPatch = vec3(0.76, 0.72, 0.84);
-          vec3 base = mix(pineGround, snowPatch, snowDrift * 0.58 * uSnowEnabled);
+          // Rich pine-moss soil blended with sculpted purple-tinted winter snowdrifts (~48% snow, never solid white)
+          vec3 pineGround = mix(vec3(0.06, 0.15, 0.11), vec3(0.10, 0.23, 0.16), patchTex);
+          vec3 snowShadow = vec3(0.46, 0.42, 0.58); // soft #302342 violet-tinted snow shadow
+          vec3 snowLit = vec3(0.84, 0.80, 0.88);    // soft #FFF9F2 snow highlights
+          vec3 snowPatch = mix(snowShadow, snowLit, diff * 0.72 + patchTex * 0.28);
+          vec3 base = mix(pineGround, snowPatch, snowDrift * 0.76 * uSnowEnabled);
 
-          // Warm golden reflection around Christmas tree base
+          // Warm golden Christmas reflections around the tree and foreground fairy light corridor
           float treeDist = length(uTreeLightPos.xz - vWorldPos.xz);
-          vec3 treeSpill = vec3(0.91, 0.79, 0.54) * exp(-treeDist * 0.14) * 0.48;
+          vec3 treeSpill = vec3(0.91, 0.79, 0.54) * exp(-treeDist * 0.11) * 0.62;
+          float pathLights = exp(-abs(vWorldPos.x) * 0.12) * smoothstep(24.0, 2.0, abs(vWorldPos.z + 2.0)) * 0.18;
+          vec3 fairySpill = vec3(0.91, 0.79, 0.54) * pathLights;
 
-          vec3 light = mix(vec3(0.88, 0.56, 0.66), vec3(0.45, 0.40, 0.72), uNightProgress);
-          vec3 lit = base * (vec3(0.18, 0.13, 0.25) + light * diff + treeSpill);
+          vec3 light = mix(vec3(0.84, 0.56, 0.68), vec3(0.50, 0.45, 0.76), uNightProgress);
+          vec3 lit = base * (vec3(0.24, 0.18, 0.32) + light * diff + treeSpill + fairySpill);
 
           float dist = length(cameraPosition - vWorldPos);
           float fogDensity = mix(uFogDensity * 1.08, uFogDensity, uNightProgress);

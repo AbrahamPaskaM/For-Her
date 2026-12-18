@@ -4,10 +4,15 @@ import { useFrame } from '@react-three/fiber';
 import { mulberry32 } from '../../utils/noise';
 
 /**
- * Optimized continuous GPU falling snow particle system.
- * Wraps seamlessly around the camera so snowfall never ends regardless of exploration.
+ * Refined translucent falling snowflakes using soft NormalBlending
+ * so flakes never blow out into giant glowing white spheres.
  */
-export default function SnowSystem({ snowEnabled, windIntensity, qualityPreset }) {
+export default function SnowSystem({
+  snowEnabled,
+  snowRevealRef,
+  windIntensity,
+  qualityPreset,
+}) {
   const matRef = useRef();
   const count = qualityPreset.snowCount;
   const smoothEnableRef = useRef(snowEnabled ? 1 : 0);
@@ -15,7 +20,7 @@ export default function SnowSystem({ snowEnabled, windIntensity, qualityPreset }
   const geometry = useMemo(() => {
     const rng = mulberry32(202612);
     const positions = new Float32Array(count * 3);
-    const seeds = new Float32Array(count * 4); // x: phase, y: fallSpeed, z: size, w: shimmer/tint
+    const seeds = new Float32Array(count * 4); // x: phase, y: fallSpeed, z: size, w: depthTint
 
     for (let i = 0; i < count; i++) {
       positions[i * 3] = (rng() - 0.5) * 56;
@@ -23,9 +28,9 @@ export default function SnowSystem({ snowEnabled, windIntensity, qualityPreset }
       positions[i * 3 + 2] = (rng() - 0.5) * 56;
 
       const sizeRoll = rng();
-      const size = sizeRoll > 0.88 ? 1.8 + rng() * 1.15 : 0.65 + rng() * 1.05;
+      const size = sizeRoll > 0.86 ? 0.95 + rng() * 0.45 : 0.45 + rng() * 0.55;
       seeds[i * 4] = rng() * Math.PI * 2;
-      seeds[i * 4 + 1] = 0.75 + rng() * 1.15 + (sizeRoll > 0.88 ? 0.35 : 0);
+      seeds[i * 4 + 1] = 0.65 + rng() * 0.95 + (sizeRoll > 0.86 ? 0.25 : 0);
       seeds[i * 4 + 2] = size;
       seeds[i * 4 + 3] = rng();
     }
@@ -41,10 +46,10 @@ export default function SnowSystem({ snowEnabled, windIntensity, qualityPreset }
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.NormalBlending,
         uniforms: {
           uTime: { value: 0 },
-          uWind: { value: 0.46 },
+          uWind: { value: 0.42 },
           uOpacity: { value: 1 },
           uCameraAnchor: { value: new THREE.Vector3() },
           uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
@@ -59,24 +64,19 @@ export default function SnowSystem({ snowEnabled, windIntensity, qualityPreset }
           uniform float uPixelRatio;
 
           varying float vAlpha;
-          varying float vSize;
           varying float vTint;
-          varying float vAngle;
 
           void main() {
-            vSize = aSeed.z;
             vTint = aSeed.w;
-            vAngle = aSeed.x + uTime * (0.4 + aSeed.y * 0.25);
 
             float boxW = 56.0;
             float boxH = 24.0;
 
-            float fallDist = uTime * aSeed.y * 1.25;
-            float windDrift = uTime * (0.45 + uWind * 1.85) * (0.7 + aSeed.y * 0.3);
+            float fallDist = uTime * aSeed.y * 1.15;
+            float windDrift = uTime * (0.38 + uWind * 1.55) * (0.7 + aSeed.y * 0.3);
 
-            // Organic fluttering path
-            float flutterX = sin(uTime * 0.85 + aSeed.x) * (0.65 + uWind * 0.5);
-            float flutterZ = cos(uTime * 0.72 + aSeed.x * 1.4) * 0.55;
+            float flutterX = sin(uTime * 0.8 + aSeed.x) * (0.55 + uWind * 0.45);
+            float flutterZ = cos(uTime * 0.68 + aSeed.x * 1.4) * 0.45;
 
             vec3 rel;
             rel.x = mod(position.x + windDrift + flutterX - uCameraAnchor.x + boxW * 0.5, boxW) - boxW * 0.5;
@@ -88,22 +88,21 @@ export default function SnowSystem({ snowEnabled, windIntensity, qualityPreset }
             vec4 mv = modelViewMatrix * vec4(worldPos, 1.0);
             float dist = -mv.z;
 
-            // Natural depth fade: avoid near-plane pop and dissolve gracefully into far fog
-            float nearFade = smoothstep(0.6, 2.8, dist);
-            float farFade = smoothstep(32.0, 9.0, dist);
+            // Gentle depth fade: hide very close lens flakes & melt into distant horizon fog
+            float nearFade = smoothstep(1.2, 3.8, dist);
+            float farFade = smoothstep(34.0, 9.0, dist);
             float topFade = smoothstep(boxH * 0.62, boxH * 0.4, rel.y);
 
-            vAlpha = uOpacity * nearFade * farFade * topFade * (0.52 + 0.48 * sin(uTime * 1.6 + aSeed.x * 3.0) * 0.35);
+            vAlpha = uOpacity * nearFade * farFade * topFade * (0.48 + 0.25 * aSeed.w);
 
-            gl_PointSize = aSeed.z * uPixelRatio * (92.0 / max(dist, 0.8));
+            float rawSize = aSeed.z * uPixelRatio * (34.0 / max(dist, 1.8));
+            gl_PointSize = clamp(rawSize, 1.5, 10.5);
             gl_Position = projectionMatrix * mv;
           }
         `,
         fragmentShader: /* glsl */ `
           varying float vAlpha;
-          varying float vSize;
           varying float vTint;
-          varying float vAngle;
 
           void main() {
             if (vAlpha < 0.01) discard;
@@ -112,22 +111,15 @@ export default function SnowSystem({ snowEnabled, windIntensity, qualityPreset }
             float d = length(uv);
             if (d > 0.5) discard;
 
-            // Soft bokeh disc + subtle 6-point crystal sparkle for larger foreground flakes
-            float softCircle = exp(-d * d * 14.0);
-            float c = cos(vAngle);
-            float s = sin(vAngle);
-            vec2 ruv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c);
-            float ang = atan(ruv.y, ruv.x);
-            float crystal = pow(abs(cos(ang * 3.0)), 6.0) * exp(-d * 7.0) * smoothstep(1.2, 2.4, vSize);
+            // Soft feathered translucent snowflake
+            float soft = smoothstep(0.5, 0.08, d);
+            soft = soft * soft;
 
-            float intensity = clamp(softCircle + crystal * 0.42, 0.0, 1.0);
+            vec3 snowWhite = vec3(0.98, 0.96, 0.93); // soft #FFF9F2
+            vec3 coolIce = vec3(0.84, 0.85, 0.94);
+            vec3 col = mix(snowWhite, coolIce, vTint * 0.35);
 
-            vec3 snowWhite = vec3(1.0, 0.973, 0.941); // #FFF8F0
-            vec3 goldTint = vec3(0.91, 0.79, 0.54);  // #E8C98A
-            vec3 pinkTint = vec3(0.96, 0.66, 0.78);  // #F5A9C8
-            vec3 tint = mix(snowWhite, mix(goldTint, pinkTint, vTint), 0.22);
-
-            gl_FragColor = vec4(tint * (1.1 + crystal * 0.35), intensity * vAlpha);
+            gl_FragColor = vec4(col, soft * vAlpha);
           }
         `,
       }),
@@ -148,11 +140,8 @@ export default function SnowSystem({ snowEnabled, windIntensity, qualityPreset }
 
   useFrame(({ clock, camera }, delta) => {
     const dt = Math.min(delta, 0.05);
-    smoothEnableRef.current = THREE.MathUtils.lerp(
-      smoothEnableRef.current,
-      snowEnabled ? 1.0 : 0.0,
-      dt * 4.0
-    );
+    const target = (snowEnabled ? 1.0 : 0.0) * (snowRevealRef?.current ?? 1.0);
+    smoothEnableRef.current = THREE.MathUtils.lerp(smoothEnableRef.current, target, dt * 4.0);
 
     if (matRef.current) {
       matRef.current.uniforms.uTime.value = clock.elapsedTime;

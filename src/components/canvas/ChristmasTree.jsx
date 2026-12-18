@@ -6,38 +6,80 @@ import { getTerrainHeight, mulberry32 } from '../../utils/noise';
 export const TREE_BASE_POS = [-4.8, getTerrainHeight(-4.8, -22.5), -22.5];
 
 /**
- * Builds a single fluted, organic pine bough tier geometry with drooping branch tips.
+ * Builds a single 3D compound evergreen pine bough spray extending along +Z (0 -> 1).
+ * Contains multiple fanned, V-creased pine needle clusters so instanced tiers create
+ * organic jagged branch silhouettes rather than smooth cones.
  */
-function createPineTierGeometry(radius, height, radialSegs = 28, heightSegs = 6) {
-  const geom = new THREE.ConeGeometry(radius, height, radialSegs, heightSegs, true);
-  geom.translate(0, height * 0.5, 0);
+function createPineBoughGeometry() {
+  const positions = [];
+  const tips = [];
+  const indices = [];
 
-  const pos = geom.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const t = 1.0 - y / height; // 0 = top, 1 = outer skirt tip
-    const ang = Math.atan2(z, x);
+  const addVertex = (x, y, z, tip) => {
+    const idx = positions.length / 3;
+    positions.push(x, y, z);
+    tips.push(tip);
+    return idx;
+  };
 
-    // Fluted branch lobes & natural downward bough droop
-    const lobe = 1.0 + 0.14 * Math.sin(ang * 9.0) * t + 0.07 * Math.cos(ang * 15.0) * t;
-    const droop = Math.pow(t, 1.8) * 0.22 * (0.65 + 0.35 * Math.sin(ang * 9.0));
-    pos.setXYZ(i, x * lobe, y - droop, z * lobe);
+  const addNeedleLeaflet = (ox, oy, oz, yaw, pitch, len, width, baseTip, endTip) => {
+    const dirX = Math.sin(yaw) * Math.cos(pitch);
+    const dirY = Math.sin(pitch);
+    const dirZ = Math.cos(yaw) * Math.cos(pitch);
+    const sideX = Math.cos(yaw);
+    const sideZ = -Math.sin(yaw);
+
+    const p0 = addVertex(ox, oy, oz, baseTip);
+    const midZ = oz + dirZ * len * 0.55;
+    const midX = ox + dirX * len * 0.55;
+    const midY = oy + dirY * len * 0.55;
+
+    // Slight V-fold camber for realistic pine spray catchlight
+    const pL = addVertex(midX - sideX * width * 0.5, midY + width * 0.14, midZ - sideZ * width * 0.5, (baseTip + endTip) * 0.55);
+    const pR = addVertex(midX + sideX * width * 0.5, midY + width * 0.14, midZ + sideZ * width * 0.5, (baseTip + endTip) * 0.55);
+    const pTip = addVertex(ox + dirX * len, oy + dirY * len - len * 0.08, oz + dirZ * len, endTip);
+
+    indices.push(p0, pL, pTip, p0, pTip, pR);
+  };
+
+  // Central drooping spine shoots + paired lateral needle sub-sprays
+  const pairs = 6;
+  for (let i = 0; i < pairs; i++) {
+    const u = i / (pairs - 1);
+    const z = u * 0.72;
+    const droop = -u * u * 0.16;
+    const sprayLen = THREE.MathUtils.lerp(0.46, 0.24, u);
+    const sprayW = THREE.MathUtils.lerp(0.24, 0.14, u);
+
+    // Left & right fanning lateral sprays
+    addNeedleLeaflet(0, droop, z, -0.68, 0.12 - u * 0.18, sprayLen, sprayW, u * 0.55, Math.min(1, u * 0.55 + 0.42));
+    addNeedleLeaflet(0, droop, z, 0.68, 0.12 - u * 0.18, sprayLen, sprayW, u * 0.55, Math.min(1, u * 0.55 + 0.42));
+
+    // Upper tufted pine crown shoots for lush volumetric depth
+    if (i > 0) {
+      addNeedleLeaflet(0, droop + 0.02, z, (i % 2 === 0 ? 0.25 : -0.25), 0.34 - u * 0.2, sprayLen * 0.85, sprayW * 0.85, u * 0.6, Math.min(1, u * 0.6 + 0.38));
+    }
   }
+  // Terminal apex pine frond
+  addNeedleLeaflet(0, -0.15, 0.66, 0.0, -0.08, 0.36, 0.2, 0.7, 1.0);
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('aTip', new THREE.Float32BufferAttribute(tips, 1));
+  geom.setIndex(indices);
   geom.computeVertexNormals();
+  geom.computeBoundingSphere();
   return geom;
 }
 
 /**
- * Builds a faceted 3D 5-pointed star geometry for the tree topper.
+ * Faceted 3D 5-pointed star geometry for tree topper.
  */
-function createStarGeometry(outerR = 0.48, innerR = 0.21, depth = 0.14) {
+function createStarGeometry(outerR = 0.42, innerR = 0.18, depth = 0.12) {
   const shape = new THREE.Shape();
-  const points = 5;
-  for (let i = 0; i < points * 2; i++) {
+  for (let i = 0; i < 10; i++) {
     const r = i % 2 === 0 ? outerR : innerR;
-    const a = (i / (points * 2)) * Math.PI * 2 + Math.PI / 2;
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
     const x = Math.cos(a) * r;
     const y = Math.sin(a) * r;
     if (i === 0) shape.moveTo(x, y);
@@ -48,8 +90,8 @@ function createStarGeometry(outerR = 0.48, innerR = 0.21, depth = 0.14) {
   const geom = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: true,
-    bevelThickness: 0.04,
-    bevelSize: 0.035,
+    bevelThickness: 0.03,
+    bevelSize: 0.028,
     bevelSegments: 2,
   });
   geom.center();
@@ -61,7 +103,7 @@ const GIFT_RIBBON_MATS = new Map();
 
 function getGiftBoxMaterial(color) {
   if (!GIFT_BOX_MATS.has(color)) {
-    GIFT_BOX_MATS.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.08 }));
+    GIFT_BOX_MATS.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.06 }));
   }
   return GIFT_BOX_MATS.get(color);
 }
@@ -73,8 +115,8 @@ function getGiftRibbonMaterial(color) {
       new THREE.MeshStandardMaterial({
         color,
         emissive: color,
-        emissiveIntensity: 0.24,
-        roughness: 0.26,
+        emissiveIntensity: 0.15,
+        roughness: 0.28,
         metalness: 0.55,
       })
     );
@@ -102,90 +144,100 @@ function GiftBox({ position, rotationY = 0, size = [0.65, 0.52, 0.65], boxColor,
         <boxGeometry args={[w * 0.16, h * 1.02, d * 1.07]} />
       </mesh>
       <mesh position={[-w * 0.14, h * 1.08, 0]} rotation={[0.3, 0, 0.45]} material={ribMat}>
-        <torusGeometry args={[w * 0.13, 0.028, 6, 12]} />
+        <torusGeometry args={[w * 0.13, 0.026, 6, 12]} />
       </mesh>
       <mesh position={[w * 0.14, h * 1.08, 0]} rotation={[-0.3, 0, -0.45]} material={ribMat}>
-        <torusGeometry args={[w * 0.13, 0.028, 6, 12]} />
+        <torusGeometry args={[w * 0.13, 0.026, 6, 12]} />
       </mesh>
     </group>
   );
 }
 
-export default function ChristmasTree({ nightProgressRef, snowEnabled, qualityPreset }) {
-  const boughMatRef = useRef();
+export default function ChristmasTree({
+  nightProgressRef,
+  treeLightProgressRef,
+  snowEnabled,
+  qualityPreset,
+}) {
+  const boughsRef = useRef();
+  const pineMatRef = useRef();
   const lightsMatRef = useRef();
   const starHaloMatRef = useRef();
   const starHaloRef = useRef();
   const starMeshRef = useRef();
+  const starMatRef = useRef();
   const ornamentsRef = useRef();
+  const pointLightRef = useRef();
 
   const treeHeight = 8.4;
+  const boughCount = qualityPreset.treeBoughsCount || 210;
 
-  // 8 tiered pine boughs
-  const tiers = useMemo(() => {
-    const specs = [
-      { y: 0.75, r: 2.75, h: 2.1 },
-      { y: 1.7, r: 2.42, h: 1.95 },
-      { y: 2.65, r: 2.08, h: 1.85 },
-      { y: 3.6, r: 1.74, h: 1.7 },
-      { y: 4.5, r: 1.42, h: 1.55 },
-      { y: 5.35, r: 1.1, h: 1.38 },
-      { y: 6.15, r: 0.8, h: 1.2 },
-      { y: 6.9, r: 0.5, h: 1.05 },
-    ];
-    return specs.map((s) => ({
-      ...s,
-      geometry: createPineTierGeometry(s.r, s.h),
-    }));
-  }, []);
+  const boughGeometry = useMemo(() => createPineBoughGeometry(), []);
 
+  // Rich dark-green pine foliage shader with subtle tip-only frost and warm inner candlelight
   const pineMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
         uniforms: {
           uNightProgress: { value: 1 },
+          uTreeLight: { value: 1 },
           uSnowEnabled: { value: 1 },
-          uNightFogColor: { value: new THREE.Color('#1e1431') },
-          uSunsetFogColor: { value: new THREE.Color('#4a2748') },
+          uNightFogColor: { value: new THREE.Color('#1E1734') },
+          uSunsetFogColor: { value: new THREE.Color('#3B2344') },
         },
         vertexShader: /* glsl */ `
+          attribute float aTip;
+          varying float vTip;
           varying vec3 vNormal;
           varying vec3 vWorldPos;
+
           void main() {
-            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vTip = aTip;
+            vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
             vWorldPos = wp.xyz;
-            vNormal = normalize(mat3(modelMatrix) * normal);
+            mat3 nm = mat3(modelMatrix) * mat3(instanceMatrix);
+            vNormal = normalize(nm * normal);
             gl_Position = projectionMatrix * viewMatrix * wp;
           }
         `,
         fragmentShader: /* glsl */ `
           uniform float uNightProgress;
+          uniform float uTreeLight;
           uniform float uSnowEnabled;
           uniform vec3 uNightFogColor;
           uniform vec3 uSunsetFogColor;
 
+          varying float vTip;
           varying vec3 vNormal;
           varying vec3 vWorldPos;
 
           void main() {
             vec3 N = normalize(gl_FrontFacing ? vNormal : -vNormal);
-            vec3 L = normalize(vec3(-0.2, 0.5, -0.85));
+            N = normalize(N + vec3(0.0, 0.0001, 0.0));
+            vec3 L = normalize(vec3(-0.22, 0.52, -0.82));
             float diff = clamp(dot(N, L) * 0.55 + 0.45, 0.0, 1.0);
 
-            vec3 pineDark = vec3(0.04, 0.16, 0.12);
-            vec3 pineRich = vec3(0.09, 0.30, 0.227); // #174C3A
-            vec3 snowWhite = vec3(1.0, 0.973, 0.941); // #FFF8F0
+            // Rich dark evergreen pine (#174C35) deepening cleanly toward trunk interior
+            vec3 innerShadow = vec3(0.025, 0.095, 0.068);
+            vec3 pineMid = vec3(0.065, 0.23, 0.165);
+            vec3 pineTip = vec3(0.115, 0.34, 0.24); // #174C35 family
 
-            float snowCap = smoothstep(0.35, 0.85, N.y) * 0.72 * uSnowEnabled;
-            vec3 base = mix(mix(pineDark, pineRich, diff), snowWhite, snowCap);
+            vec3 foliage = mix(innerShadow, mix(pineMid, pineTip, diff), smoothstep(0.05, 0.85, vTip));
 
-            // Warm candlelight glow radiating from tree lights
-            vec3 warmGlow = vec3(0.91, 0.79, 0.54) * 0.32;
-            vec3 lit = base * (vec3(0.28, 0.22, 0.36) + warmGlow + vec3(0.45, 0.42, 0.7) * diff * 0.55);
+            // Delicate snow dusting ONLY on outer upper needle tips (never white cones)
+            vec3 snowWhite = vec3(1.0, 0.976, 0.949); // #FFF9F2
+            float tipFrost = smoothstep(0.74, 0.98, vTip) * smoothstep(0.42, 0.92, N.y) * 0.32 * uSnowEnabled;
+            vec3 base = mix(foliage, snowWhite, tipFrost);
+
+            // Progressive warm golden candlelight glow from the tree's fairy lights
+            vec3 warmGlow = vec3(0.91, 0.79, 0.54) * (0.14 + 0.28 * vTip) * uTreeLight;
+            vec3 ambient = vec3(0.18, 0.15, 0.28);
+            vec3 moonFill = vec3(0.42, 0.40, 0.68) * diff * 0.48;
+            vec3 lit = base * (ambient + moonFill) + base * warmGlow;
 
             float dist = length(cameraPosition - vWorldPos);
-            float fogFactor = clamp(1.0 - exp(-pow(dist * 0.0125, 1.55)), 0.0, 1.0);
+            float fogFactor = clamp(1.0 - exp(-pow(dist * 0.013, 1.55)), 0.0, 1.0);
             vec3 fogColor = mix(uSunsetFogColor, uNightFogColor, uNightProgress);
             gl_FragColor = vec4(mix(lit, fogColor, fogFactor), 1.0);
           }
@@ -194,44 +246,73 @@ export default function ChristmasTree({ nightProgressRef, snowEnabled, qualityPr
     []
   );
 
-  // Spiraling golden fairy lights along tree bough contours
+  // Populate layered pine boughs across 12 staggered whorls
+  useEffect(() => {
+    const mesh = boughsRef.current;
+    if (!mesh) return;
+    const rng = mulberry32(2512);
+    const dummy = new THREE.Object3D();
+
+    for (let i = 0; i < boughCount; i++) {
+      const u = i / Math.max(1, boughCount - 1); // 0 = bottom skirt, 1 = crown apex
+      const y = 0.85 + u * (treeHeight - 1.25) + (rng() - 0.5) * 0.22;
+      const maxLen = THREE.MathUtils.lerp(2.75, 0.42, Math.pow(u, 0.86));
+      const yaw = i * 2.39996 + (rng() - 0.5) * 0.4;
+      const pitch = THREE.MathUtils.lerp(0.24, -0.18, u) + (rng() - 0.5) * 0.16;
+
+      // Offset slightly outward from trunk center so branches overlap organically
+      const rOffset = THREE.MathUtils.lerp(0.18, 0.04, u);
+      dummy.position.set(Math.sin(yaw) * rOffset, y, Math.cos(yaw) * rOffset);
+      dummy.rotation.set(pitch, yaw, (rng() - 0.5) * 0.24);
+      const lenScale = maxLen * (0.88 + rng() * 0.26);
+      const widthScale = THREE.MathUtils.lerp(1.55, 0.55, u) * (0.88 + rng() * 0.24);
+      dummy.scale.set(widthScale, widthScale * 0.9, lenScale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [boughCount]);
+
+  // Spiraling warm golden fairy lights + small crimson & champagne-gold ornaments
   const { lightsGeom, ornamentData } = useMemo(() => {
     const lightCount = qualityPreset.treeLightsCount;
     const rng = mulberry32(1225);
 
     const lPos = new Float32Array(lightCount * 3);
-    const lSeed = new Float32Array(lightCount * 3);
+    const lSeed = new Float32Array(lightCount * 4); // x: phase, y: size, z: hue, w: normalized height
 
     for (let i = 0; i < lightCount; i++) {
       const u = i / lightCount;
       const y = 0.95 + u * (treeHeight - 1.35);
-      const radius = THREE.MathUtils.lerp(2.68, 0.32, Math.pow(u, 0.92)) + (rng() - 0.5) * 0.16;
+      const radius = THREE.MathUtils.lerp(2.52, 0.34, Math.pow(u, 0.88)) + (rng() - 0.5) * 0.18;
       const theta = u * Math.PI * 16 + (rng() - 0.5) * 0.35;
 
       lPos[i * 3] = Math.cos(theta) * radius;
       lPos[i * 3 + 1] = y;
       lPos[i * 3 + 2] = Math.sin(theta) * radius;
 
-      lSeed[i * 3] = rng() * Math.PI * 2;
-      lSeed[i * 3 + 1] = 1.2 + rng() * 1.4;
-      lSeed[i * 3 + 2] = rng();
+      lSeed[i * 4] = rng() * Math.PI * 2;
+      lSeed[i * 4 + 1] = 0.85 + rng() * 0.75;
+      lSeed[i * 4 + 2] = rng();
+      lSeed[i * 4 + 3] = u;
     }
 
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.BufferAttribute(lPos, 3));
-    lg.setAttribute('aSeed', new THREE.BufferAttribute(lSeed, 3));
+    lg.setAttribute('aSeed', new THREE.BufferAttribute(lSeed, 4));
 
-    // Red & Champagne Gold ornaments
-    const ornCount = 44;
+    const ornCount = 46;
     const ornList = [];
     for (let i = 0; i < ornCount; i++) {
-      const u = 0.08 + (i / ornCount) * 0.84;
-      const y = 1.05 + u * (treeHeight - 1.65);
-      const radius = THREE.MathUtils.lerp(2.55, 0.38, u) * 0.96;
+      const u = 0.07 + (i / ornCount) * 0.84;
+      const y = 1.0 + u * (treeHeight - 1.65);
+      const radius = THREE.MathUtils.lerp(2.42, 0.36, Math.pow(u, 0.88)) * (0.86 + (i % 3) * 0.06);
       const theta = i * 2.39996;
       ornList.push({
         pos: [Math.cos(theta) * radius, y, Math.sin(theta) * radius],
-        scale: 0.11 + (i % 3) * 0.025,
+        scale: 0.095 + (i % 3) * 0.018,
         isRed: i % 2 === 0,
       });
     }
@@ -243,7 +324,7 @@ export default function ChristmasTree({ nightProgressRef, snowEnabled, qualityPr
     const mesh = ornamentsRef.current;
     if (!mesh) return;
     const dummy = new THREE.Object3D();
-    const redCol = new THREE.Color('#C83E52');
+    const redCol = new THREE.Color('#A82E43');
     const goldCol = new THREE.Color('#E8C98A');
 
     ornamentData.forEach((o, i) => {
@@ -265,21 +346,24 @@ export default function ChristmasTree({ nightProgressRef, snowEnabled, qualityPr
         blending: THREE.AdditiveBlending,
         uniforms: {
           uTime: { value: 0 },
+          uTreeLight: { value: 1 },
           uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
         },
         vertexShader: /* glsl */ `
-          attribute vec3 aSeed;
+          attribute vec4 aSeed;
           uniform float uTime;
+          uniform float uTreeLight;
           uniform float uPixelRatio;
           varying float vGlow;
           varying float vHue;
 
           void main() {
             vHue = aSeed.z;
-            float twinkle = 0.65 + 0.35 * sin(uTime * (2.2 + aSeed.y) + aSeed.x * 4.0);
-            vGlow = twinkle;
+            float progressiveReveal = smoothstep(aSeed.w * 0.72, aSeed.w * 0.72 + 0.28, uTreeLight);
+            float twinkle = 0.68 + 0.32 * sin(uTime * (2.0 + aSeed.y) + aSeed.x * 4.0);
+            vGlow = twinkle * progressiveReveal;
             vec4 mv = modelViewMatrix * vec4(position, 1.0);
-            gl_PointSize = aSeed.y * uPixelRatio * (190.0 / max(-mv.z, 1.0));
+            gl_PointSize = clamp(aSeed.y * uPixelRatio * (110.0 / max(-mv.z, 1.0)), 2.0, 14.0);
             gl_Position = projectionMatrix * mv;
           }
         `,
@@ -287,29 +371,33 @@ export default function ChristmasTree({ nightProgressRef, snowEnabled, qualityPr
           varying float vGlow;
           varying float vHue;
           void main() {
+            if (vGlow < 0.01) discard;
             float d = length(gl_PointCoord - 0.5);
             if (d > 0.5) discard;
-            float core = exp(-d * d * 24.0);
-            float halo = exp(-d * 4.8) * 0.55;
+            float core = exp(-d * d * 28.0);
+            float halo = exp(-d * 5.2) * 0.42;
             vec3 gold = vec3(0.91, 0.79, 0.54);
-            vec3 warmWhite = vec3(1.0, 0.94, 0.78);
-            vec3 pinkAccent = vec3(0.96, 0.66, 0.78);
-            vec3 col = vHue > 0.86 ? pinkAccent : mix(gold, warmWhite, core);
-            gl_FragColor = vec4(col * 1.9, (core + halo) * vGlow);
+            vec3 warmAmber = vec3(1.0, 0.89, 0.66);
+            vec3 roseTint = vec3(0.85, 0.55, 0.67);
+            vec3 col = vHue > 0.88 ? roseTint : mix(gold, warmAmber, core);
+            gl_FragColor = vec4(col * 1.15, (core + halo) * vGlow);
           }
         `,
       }),
     []
   );
 
-  const starGeometry = useMemo(() => createStarGeometry(0.46, 0.2, 0.12), []);
+  const starGeometry = useMemo(() => createStarGeometry(0.42, 0.18, 0.12), []);
   const starHaloMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        uniforms: { uTime: { value: 0 } },
+        uniforms: {
+          uTime: { value: 0 },
+          uTreeLight: { value: 1 },
+        },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
           void main() {
@@ -319,16 +407,18 @@ export default function ChristmasTree({ nightProgressRef, snowEnabled, qualityPr
         `,
         fragmentShader: /* glsl */ `
           uniform float uTime;
+          uniform float uTreeLight;
           varying vec2 vUv;
           void main() {
             vec2 uv = vUv - 0.5;
             float d = length(uv) * 2.0;
-            float glow = exp(-d * d * 7.0) * 0.85 + exp(-d * 3.0) * 0.25;
-            float rays = (exp(-abs(uv.x) * 24.0) * exp(-abs(uv.y) * 5.0)
-                        + exp(-abs(uv.y) * 24.0) * exp(-abs(uv.x) * 5.0)) * 0.5;
-            float pulse = 0.88 + 0.12 * sin(uTime * 2.4);
-            vec3 col = vec3(1.0, 0.88, 0.58) * (glow + rays) * pulse;
-            gl_FragColor = vec4(col, clamp((glow + rays) * smoothstep(1.0, 0.15, d), 0.0, 1.0));
+            float glow = exp(-d * d * 8.0) * 0.52 + exp(-d * 3.5) * 0.18;
+            float rays = (exp(-abs(uv.x) * 26.0) * exp(-abs(uv.y) * 5.5)
+                        + exp(-abs(uv.y) * 26.0) * exp(-abs(uv.x) * 5.5)) * 0.36;
+            float pulse = 0.88 + 0.12 * sin(uTime * 2.2);
+            float vis = smoothstep(0.6, 1.0, uTreeLight);
+            vec3 col = vec3(0.95, 0.83, 0.58) * (glow + rays) * pulse * vis;
+            gl_FragColor = vec4(col, clamp((glow + rays) * smoothstep(1.0, 0.18, d) * vis, 0.0, 1.0));
           }
         `,
       }),
@@ -337,49 +427,69 @@ export default function ChristmasTree({ nightProgressRef, snowEnabled, qualityPr
 
   useEffect(() => {
     return () => {
-      tiers.forEach((t) => t.geometry.dispose());
+      boughGeometry.dispose();
       pineMaterial.dispose();
       lightsGeom.dispose();
       lightsMat.dispose();
       starGeometry.dispose();
       starHaloMat.dispose();
     };
-  }, [tiers, pineMaterial, lightsGeom, lightsMat, starGeometry, starHaloMat]);
+  }, [boughGeometry, pineMaterial, lightsGeom, lightsMat, starGeometry, starHaloMat]);
 
   useFrame(({ clock, camera }) => {
     const t = clock.elapsedTime;
-    if (boughMatRef.current) {
-      boughMatRef.current.uniforms.uNightProgress.value = nightProgressRef.current;
-      boughMatRef.current.uniforms.uSnowEnabled.value = snowEnabled ? 1.0 : 0.25;
+    const treeLight = treeLightProgressRef?.current ?? 1.0;
+
+    if (pineMatRef.current) {
+      pineMatRef.current.uniforms.uNightProgress.value = nightProgressRef.current;
+      pineMatRef.current.uniforms.uTreeLight.value = treeLight;
+      pineMatRef.current.uniforms.uSnowEnabled.value = snowEnabled ? 1.0 : 0.2;
     }
     if (lightsMatRef.current) {
       lightsMatRef.current.uniforms.uTime.value = t;
+      lightsMatRef.current.uniforms.uTreeLight.value = treeLight;
     }
     if (starHaloMatRef.current) {
       starHaloMatRef.current.uniforms.uTime.value = t;
+      starHaloMatRef.current.uniforms.uTreeLight.value = treeLight;
     }
     if (starHaloRef.current) {
       starHaloRef.current.quaternion.copy(camera.quaternion);
     }
     if (starMeshRef.current) {
-      starMeshRef.current.rotation.y = Math.sin(t * 0.6) * 0.28;
+      starMeshRef.current.rotation.y = Math.sin(t * 0.55) * 0.24;
+    }
+    if (starMatRef.current) {
+      starMatRef.current.emissiveIntensity = 0.2 + treeLight * 1.1;
+    }
+    if (pointLightRef.current) {
+      pointLightRef.current.intensity = 1.2 + treeLight * 4.8;
     }
   });
 
   return (
     <group position={TREE_BASE_POS}>
-      {/* Trunk */}
-      <mesh position={[0, 0.75, 0]}>
-        <cylinderGeometry args={[0.24, 0.36, 1.5, 10]} />
-        <meshStandardMaterial color="#3b261e" roughness={0.9} />
+      {/* Natural Trunk */}
+      <mesh position={[0, 0.9, 0]}>
+        <cylinderGeometry args={[0.22, 0.35, 1.8, 10]} />
+        <meshStandardMaterial color="#38231a" roughness={0.92} />
       </mesh>
 
-      {/* Tiered Pine Boughs */}
-      {tiers.map((tier, idx) => (
-        <mesh key={idx} position={[0, tier.y, 0]} geometry={tier.geometry}>
-          <primitive object={pineMaterial} ref={idx === 0 ? boughMatRef : undefined} attach="material" />
-        </mesh>
-      ))}
+      {/* Dark Inner Pine Silhouette Column (prevents hollow gaps without looking like white cones) */}
+      <mesh position={[0, 4.1, 0]}>
+        <coneGeometry args={[1.65, 6.4, 12]} />
+        <meshStandardMaterial color="#092218" roughness={0.95} />
+      </mesh>
+
+      {/* Layered Instanced Pine Bough Foliage */}
+      <instancedMesh
+        key={`tree-boughs-${boughCount}`}
+        ref={boughsRef}
+        args={[boughGeometry, null, boughCount]}
+        frustumCulled={false}
+      >
+        <primitive object={pineMaterial} ref={pineMatRef} attach="material" />
+      </instancedMesh>
 
       {/* Warm Golden Fairy Lights */}
       <points key={`tree-lights-${qualityPreset.treeLightsCount}`} geometry={lightsGeom}>
@@ -388,41 +498,42 @@ export default function ChristmasTree({ nightProgressRef, snowEnabled, qualityPr
 
       {/* Red & Champagne Gold Ornaments */}
       <instancedMesh ref={ornamentsRef} args={[undefined, undefined, ornamentData.length]}>
-        <sphereGeometry args={[1, 8, 8]} />
+        <sphereGeometry args={[1, 10, 10]} />
         <meshStandardMaterial
           roughness={0.22}
           metalness={0.68}
-          emissive="#4a2818"
-          emissiveIntensity={0.45}
+          emissive="#3a2016"
+          emissiveIntensity={0.22}
         />
       </instancedMesh>
 
-      {/* Glowing Tree Topper Star + Warm Light */}
+      {/* Glowing Golden Star Topper */}
       <group position={[0, 8.22, 0]}>
         <mesh ref={starMeshRef} geometry={starGeometry}>
           <meshStandardMaterial
+            ref={starMatRef}
             color="#E8C98A"
             emissive="#E8C98A"
-            emissiveIntensity={2.1}
-            roughness={0.2}
-            metalness={0.6}
+            emissiveIntensity={1.25}
+            roughness={0.24}
+            metalness={0.62}
           />
         </mesh>
         <mesh ref={starHaloRef}>
-          <planeGeometry args={[3.8, 3.8]} />
+          <planeGeometry args={[2.8, 2.8]} />
           <primitive object={starHaloMat} ref={starHaloMatRef} attach="material" />
         </mesh>
       </group>
 
-      {/* Gentle Warm Candlelight Radiating Onto Nearby Meadow */}
-      <pointLight position={[0, 3.4, 0.6]} color="#E8C98A" intensity={6.5} distance={19} decay={1.6} />
+      {/* Warm Illumination Onto Surrounding Flowers & Snow */}
+      <pointLight ref={pointLightRef} position={[0, 3.2, 0.8]} color="#E8C98A" intensity={5.8} distance={22} decay={1.65} />
 
-      {/* Gift Boxes Nestled Underneath */}
-      <GiftBox position={[-1.25, 0, 1.35]} rotationY={0.35} size={[0.78, 0.56, 0.72]} boxColor="#C83E52" ribbonColor="#E8C98A" />
-      <GiftBox position={[1.15, 0, 1.48]} rotationY={-0.42} size={[0.66, 0.48, 0.66]} boxColor="#FFF8F0" ribbonColor="#C83E52" />
-      <GiftBox position={[0.08, 0, 1.75]} rotationY={0.14} size={[0.88, 0.42, 0.68]} boxColor="#211633" ribbonColor="#E8C98A" />
-      <GiftBox position={[-0.55, 0, 1.92]} rotationY={-0.25} size={[0.48, 0.42, 0.48]} boxColor="#E8C98A" ribbonColor="#C83E52" />
-      <GiftBox position={[1.75, 0, 0.55]} rotationY={0.65} size={[0.58, 0.5, 0.54]} boxColor="#C83E52" ribbonColor="#FFF8F0" />
+      {/* Realistic Wrapped Christmas Presents Underneath */}
+      <GiftBox position={[-1.32, 0, 1.38]} rotationY={0.38} size={[0.78, 0.54, 0.72]} boxColor="#A82E43" ribbonColor="#E8C98A" />
+      <GiftBox position={[1.18, 0, 1.52]} rotationY={-0.42} size={[0.66, 0.48, 0.66]} boxColor="#FFF9F2" ribbonColor="#A82E43" />
+      <GiftBox position={[0.05, 0, 1.78]} rotationY={0.14} size={[0.88, 0.42, 0.68]} boxColor="#302342" ribbonColor="#E8C98A" />
+      <GiftBox position={[-0.58, 0, 1.95]} rotationY={-0.25} size={[0.48, 0.4, 0.48]} boxColor="#174C35" ribbonColor="#E8C98A" />
+      <GiftBox position={[1.76, 0, 0.58]} rotationY={0.68} size={[0.58, 0.48, 0.54]} boxColor="#A82E43" ribbonColor="#FFF9F2" />
     </group>
   );
 }

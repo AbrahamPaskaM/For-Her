@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mulberry32 } from '../../utils/noise';
 
-const MOON_POS = new THREE.Vector3(-11.0, 31.5, -108);
+const MOON_POS = new THREE.Vector3(-12.5, 29.0, -108);
 
 function ShootingStars({ nightProgressRef }) {
   const matRef = useRef();
@@ -29,9 +29,9 @@ function ShootingStars({ nightProgressRef }) {
       meteorList.push({
         startPos,
         dir,
-        timer: 1.5 + i * 3.8 + rng() * 2.0,
-        duration: 1.15,
-        cooldown: 6.5 + rng() * 5.0,
+        timer: 2.5 + i * 4.5 + rng() * 2.5,
+        duration: 1.1,
+        cooldown: 7.5 + rng() * 5.5,
         active: false,
         age: 0,
       });
@@ -92,9 +92,9 @@ function ShootingStars({ nightProgressRef }) {
             float edge = 1.0 - abs(vUv.y * 2.0 - 1.0);
             float beam = pow(edge, 2.2) * headGlow;
             vec3 gold = vec3(0.91, 0.79, 0.54);
-            vec3 white = vec3(1.0, 0.973, 0.941);
-            vec3 col = mix(gold, white, headGlow);
-            gl_FragColor = vec4(col * 1.8, beam * vAlpha * uNightProgress);
+            vec3 ivory = vec3(1.0, 0.976, 0.949);
+            vec3 col = mix(gold, ivory, headGlow);
+            gl_FragColor = vec4(col * 1.15, beam * vAlpha * uNightProgress);
           }
         `,
       }),
@@ -121,7 +121,6 @@ function ShootingStars({ nightProgressRef }) {
         if (m.timer <= 0) {
           m.active = true;
           m.age = 0;
-          // Randomize next sky arc subtly
           const side = i % 2 === 0 ? -1 : 1;
           m.startPos.set(
             side * (15 + Math.random() * 45),
@@ -139,13 +138,13 @@ function ShootingStars({ nightProgressRef }) {
         const p = m.age / m.duration;
         if (p >= 1) {
           m.active = false;
-          m.timer = m.cooldown + Math.random() * 4.5;
+          m.timer = m.cooldown + Math.random() * 5.0;
           for (let k = 0; k < 4; k++) alphaAttr.setX(b + k, 0);
         } else {
           const headDist = p * 54;
-          const tailDist = Math.max(0, headDist - 18);
-          const perpX = -m.dir.y * 0.22;
-          const perpY = m.dir.x * 0.22;
+          const tailDist = Math.max(0, headDist - 16);
+          const perpX = -m.dir.y * 0.16;
+          const perpY = m.dir.x * 0.16;
 
           const hx = m.startPos.x + m.dir.x * headDist;
           const hy = m.startPos.y + m.dir.y * headDist;
@@ -157,8 +156,8 @@ function ShootingStars({ nightProgressRef }) {
 
           posAttr.setXYZ(b, tx - perpX, ty - perpY, tz);
           posAttr.setXYZ(b + 1, tx + perpX, ty + perpY, tz);
-          posAttr.setXYZ(b + 2, hx - perpX * 0.35, hy - perpY * 0.35, hz);
-          posAttr.setXYZ(b + 3, hx + perpX * 0.35, hy + perpY * 0.35, hz);
+          posAttr.setXYZ(b + 2, hx - perpX * 0.3, hy - perpY * 0.3, hz);
+          posAttr.setXYZ(b + 3, hx + perpX * 0.3, hy + perpY * 0.3, hz);
 
           const fade = Math.sin(p * Math.PI);
           for (let k = 0; k < 4; k++) alphaAttr.setX(b + k, fade);
@@ -188,6 +187,7 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
   const haloGroupRef = useRef();
   const starsMatRef = useRef();
 
+  // Natural soft ivory Moon with subtle crater/maria shading and controlled glow (never whiteout)
   const moonMaterial = useMemo(() => {
     return new THREE.ShaderMaterial({
       transparent: true,
@@ -253,29 +253,32 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
           vec3 N = normalize(vNormal);
           vec3 V = normalize(vViewDir);
 
-          float mare = fbm3(vLocalPos * 2.8 + vec3(1.2, -0.5, 0.8));
-          float detail = fbm3(vLocalPos * 9.5);
-          float surface = smoothstep(0.32, 0.72, mare) * 0.22 + detail * 0.1;
+          // Lunar maria and soft surface craters clearly visible against warm ivory base
+          float mare = fbm3(vLocalPos * 2.6 + vec3(1.4, -0.6, 0.9));
+          float craters = fbm3(vLocalPos * 10.0);
+          float mariaDarkening = smoothstep(0.35, 0.72, mare) * 0.34 + craters * 0.14;
 
-          vec3 lightDir = normalize(vec3(0.32, 0.28, 0.9));
-          float illum = clamp(dot(N, lightDir) * 0.45 + 0.65, 0.35, 1.0);
-          float limb = pow(max(dot(N, V), 0.0), 0.45);
-          float edgeGlow = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+          // Natural 3D spherical lighting & soft limb falloff
+          vec3 lightDir = normalize(vec3(0.45, 0.32, 0.84));
+          float ndotl = clamp(dot(N, lightDir) * 0.6 + 0.5, 0.25, 1.0);
+          float limb = pow(max(dot(N, V), 0.0), 0.52);
+          float edgeGlow = pow(1.0 - max(dot(N, V), 0.0), 2.8);
 
-          vec3 dayMoon = vec3(1.0, 0.95, 0.92);
-          vec3 nightMoon = mix(vec3(0.91, 0.85, 1.0), vec3(1.0, 0.973, 0.941), 0.7);
-          vec3 moonBase = mix(dayMoon, nightMoon, uNightProgress);
+          vec3 softIvory = vec3(0.95, 0.91, 0.86);  // warm natural ivory
+          vec3 mariaSlate = vec3(0.76, 0.72, 0.78); // soft violet-grey maria
+          vec3 surfaceCol = mix(softIvory, mariaSlate, mariaDarkening);
 
-          float brightness = mix(0.55, 1.38, smoothstep(0.05, 0.85, uNightProgress));
-          vec3 color = moonBase * (1.0 - surface * 0.35) * illum * brightness + vec3(0.91, 0.79, 0.96) * edgeGlow * 0.45 * uNightProgress;
+          float brightness = mix(0.48, 0.78, smoothstep(0.05, 0.85, uNightProgress));
+          vec3 color = surfaceCol * ndotl * brightness + vec3(0.84, 0.78, 0.92) * edgeGlow * 0.18 * uNightProgress;
 
-          float alpha = mix(0.45, 0.98, smoothstep(0.02, 0.55, uNightProgress)) * smoothstep(0.0, 0.18, limb);
+          float alpha = mix(0.42, 0.96, smoothstep(0.02, 0.55, uNightProgress)) * smoothstep(0.0, 0.16, limb);
           gl_FragColor = vec4(color, alpha);
         }
       `,
     });
   }, []);
 
+  // Gentle atmospheric corona around Moon (controlled subtle glow)
   const haloMaterial = useMemo(() => {
     return new THREE.ShaderMaterial({
       transparent: true,
@@ -299,11 +302,11 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
 
         void main() {
           float d = length(vUv - 0.5) * 2.0;
-          float inner = exp(-d * d * 8.5) * 0.62;
-          float outer = exp(-d * 3.1) * 0.28;
-          float pulse = 0.94 + 0.06 * sin(uTime * 1.1);
+          float inner = exp(-d * d * 9.0) * 0.22;
+          float outer = exp(-d * 3.4) * 0.12;
+          float pulse = 0.95 + 0.05 * sin(uTime * 0.9);
           float strength = (inner + outer) * pulse * smoothstep(0.1, 0.85, uNightProgress);
-          vec3 col = mix(vec3(1.0, 0.94, 0.92), vec3(0.82, 0.72, 1.0), d);
+          vec3 col = mix(vec3(0.96, 0.90, 0.86), vec3(0.68, 0.60, 0.88), d);
           gl_FragColor = vec4(col * strength, strength * smoothstep(1.0, 0.2, d));
         }
       `,
@@ -318,10 +321,10 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
     const seeds = new Float32Array(count * 3);
 
     const palette = [
-      new THREE.Color('#FFF8F0'),
+      new THREE.Color('#FFF9F2'),
       new THREE.Color('#E8C98A'),
-      new THREE.Color('#F5A9C8'),
-      new THREE.Color('#d6dcff'),
+      new THREE.Color('#D98BAA'),
+      new THREE.Color('#CBD5F8'),
     ];
 
     for (let i = 0; i < count; i++) {
@@ -338,10 +341,10 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
       colors[i * 3 + 1] = c.g;
       colors[i * 3 + 2] = c.b;
 
-      const isBright = rng() > 0.86;
+      const isBright = rng() > 0.88;
       seeds[i * 3] = rng() * Math.PI * 2;
-      seeds[i * 3 + 1] = isBright ? 2.4 + rng() * 2.4 : 0.9 + rng() * 1.4;
-      seeds[i * 3 + 2] = 0.1 + Math.pow(rng(), 0.85) * 0.65;
+      seeds[i * 3 + 1] = isBright ? 1.8 + rng() * 1.6 : 0.75 + rng() * 1.05;
+      seeds[i * 3 + 2] = 0.08 + Math.pow(rng(), 0.85) * 0.62;
     }
 
     const geom = new THREE.BufferGeometry();
@@ -381,7 +384,7 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
           vAlpha = appear * twinkle * horizonFade;
 
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = aSeed.y * uPixelRatio * (185.0 / -mvPosition.z) * (0.4 + 0.6 * appear);
+          gl_PointSize = clamp(aSeed.y * uPixelRatio * (150.0 / -mvPosition.z) * (0.4 + 0.6 * appear), 1.2, 6.5);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -395,12 +398,12 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
           float d = length(uv);
           if (d > 0.5) discard;
 
-          float core = exp(-d * d * 26.0);
-          float crossGlow = exp(-abs(uv.x) * 18.0) * exp(-abs(uv.y) * 5.0)
-                          + exp(-abs(uv.y) * 18.0) * exp(-abs(uv.x) * 5.0);
-          float glow = clamp(core + crossGlow * 0.25, 0.0, 1.0);
+          float core = exp(-d * d * 28.0);
+          float crossGlow = exp(-abs(uv.x) * 20.0) * exp(-abs(uv.y) * 5.0)
+                          + exp(-abs(uv.y) * 20.0) * exp(-abs(uv.x) * 5.0);
+          float glow = clamp(core + crossGlow * 0.2, 0.0, 1.0);
 
-          gl_FragColor = vec4(vColor * (1.1 + core * 0.6), glow * vAlpha);
+          gl_FragColor = vec4(vColor * (0.9 + core * 0.3), glow * vAlpha);
         }
       `,
     });
@@ -437,12 +440,12 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
     <group>
       <group position={MOON_POS}>
         <mesh>
-          <sphereGeometry args={[8.2, 32, 32]} />
+          <sphereGeometry args={[7.2, 32, 32]} />
           <primitive object={moonMaterial} ref={moonMatRef} attach="material" />
         </mesh>
         <group ref={haloGroupRef}>
           <mesh>
-            <planeGeometry args={[46, 46]} />
+            <planeGeometry args={[32, 32]} />
             <primitive object={haloMaterial} ref={haloMatRef} attach="material" />
           </mesh>
         </group>

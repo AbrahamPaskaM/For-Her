@@ -58,12 +58,15 @@ export function getTerrainHeight(x, z) {
     Math.sin(x * 0.045) * Math.cos(z * 0.04) * 1.15 +
     fbm2D(x * 0.028 + 3.1, z * 0.028 - 1.7, 3) * 1.45;
 
+  // Subtle close-range organic snow/meadow swells for depth without blocking camera
+  const microSwell = fbm2D(x * 0.14 - 1.2, z * 0.14 + 2.4, 2) * 0.22;
+
   // Keep central camera promenade softly cradled while side hills and horizon rise gracefully
   const distFromCenter = Math.hypot(x * 0.72, (z - 4) * 0.45);
   const bowlLift = Math.max(0, distFromCenter - 16) * 0.085;
   const farHill = Math.max(0, -z - 38) * 0.065;
 
-  return rolling * 0.68 + Math.min(bowlLift, 6.2) + Math.min(farHill, 5.5);
+  return rolling * 0.68 + microSwell + Math.min(bowlLift, 6.2) + Math.min(farHill, 5.5);
 }
 
 /**

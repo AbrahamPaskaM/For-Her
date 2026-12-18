@@ -13,11 +13,11 @@ import { GARDEN_CONFIG } from '../../config/gardenConfig';
 import { fbm2D, getTerrainHeight, getTerrainNormal, mulberry32 } from '../../utils/noise';
 
 const SPECIES_LIST = [
-  { key: 'rose', build: createRoseGeometry, headHeight: 0.72, seed: 101 },
-  { key: 'tulip', build: createTulipGeometry, headHeight: 0.68, seed: 202 },
-  { key: 'cosmos', build: createCosmosGeometry, headHeight: 0.86, seed: 303 },
-  { key: 'daisy', build: createDaisyGeometry, headHeight: 0.54, seed: 404 },
-  { key: 'lavender', build: createLavenderGeometry, headHeight: 0.82, seed: 505 },
+  { key: 'rose', build: createRoseGeometry, headHeight: 0.50, seed: 101 },
+  { key: 'tulip', build: createTulipGeometry, headHeight: 0.46, seed: 202 },
+  { key: 'cosmos', build: createCosmosGeometry, headHeight: 0.58, seed: 303 },
+  { key: 'daisy', build: createDaisyGeometry, headHeight: 0.36, seed: 404 },
+  { key: 'lavender', build: createLavenderGeometry, headHeight: 0.54, seed: 505 },
 ];
 
 const FlowerField = forwardRef(function FlowerField(
@@ -63,6 +63,18 @@ const FlowerField = forwardRef(function FlowerField(
     const dummy = new THREE.Object3D();
     const normalArr = [0, 1, 0];
 
+    // Natural clustered botanical drift centers so foreground & mid-field never look sparse or boxy
+    const driftRng = mulberry32(4242);
+    const drifts = [];
+    for (let d = 0; d < 28; d++) {
+      const isNear = d < 18;
+      drifts.push({
+        x: isNear ? (driftRng() - 0.5) * 22 : (driftRng() - 0.5) * 76,
+        z: isNear ? -20 + driftRng() * 41 : -78 + driftRng() * 105,
+        r: isNear ? 2.4 + driftRng() * 3.0 : 5.0 + driftRng() * 7.0,
+      });
+    }
+
     return SPECIES_LIST.map((sp, sIdx) => {
       const count = qualityPreset.flowers[sp.key];
       const geometry = sp.build();
@@ -73,42 +85,57 @@ const FlowerField = forwardRef(function FlowerField(
       const colors = new Float32Array(count * 3);
       const seeds = new Float32Array(count * 3);
       const blooms = new Float32Array(count);
-      const positions = []; // lightweight lookup for proximity ground clicks
+      const positions = [];
 
       for (let i = 0; i < count; i++) {
-        const fgRatio = qualityPreset.tier === 'low' ? 0.74 : 0.58;
+        const fgRatio = qualityPreset.tier === 'low' ? 0.76 : 0.64;
         const isForeground = i < count * fgRatio;
         let x;
         let z;
 
         if (isForeground) {
-          x = (rng() - 0.5) * (qualityPreset.tier === 'low' ? 30 : 40);
-          z = -26 + rng() * 54;
-          // Push flowers just slightly off the exact lens center track so none block camera directly
-          if (Math.abs(x) < 0.72 && z > -2 && z < 26) {
-            x += (x >= 0 ? 1 : -1) * (0.72 + rng() * 0.45);
+          // 65% clustered inside lush floral drifts, 35% continuous foreground meadow fill
+          if (rng() < 0.65) {
+            const drift = drifts[(i + sIdx * 3) % 18];
+            const ang = rng() * Math.PI * 2;
+            const rad = Math.sqrt(rng()) * drift.r;
+            x = drift.x + Math.cos(ang) * rad;
+            z = drift.z + Math.sin(ang) * rad;
+          } else {
+            x = (rng() - 0.5) * (qualityPreset.tier === 'low' ? 24 : 32);
+            z = -22 + rng() * 45;
+          }
+          // Keep narrow center camera promenade gently clear so no oversized stems clip lens
+          if (Math.abs(x) < 1.0 && z > -4 && z < 23) {
+            x += (x >= 0 ? 1 : -1) * (1.0 + rng() * 0.55);
           }
         } else {
-          x = (rng() - 0.5) * 145;
-          z = -98 + rng() * 142;
+          if (rng() < 0.6) {
+            const drift = drifts[18 + ((i + sIdx * 2) % 10)];
+            const ang = rng() * Math.PI * 2;
+            const rad = Math.sqrt(rng()) * drift.r;
+            x = drift.x + Math.cos(ang) * rad;
+            z = drift.z + Math.sin(ang) * rad;
+          } else {
+            x = (rng() - 0.5) * 120;
+            z = -90 + rng() * 128;
+          }
         }
 
-        // Leave a subtle natural clearing right beneath the Christmas tree & gift boxes (-4.8, -22.5)
+        // Natural clearing directly beneath the Christmas tree & wrapped presents (-4.8, -22.5)
         const treeDx = x - -4.8;
         const treeDz = z - -22.5;
         const treeDist = Math.hypot(treeDx, treeDz);
-        if (treeDist < 3.4) {
+        if (treeDist < 3.35) {
           const pushAngle = Math.atan2(treeDz, treeDx) || rng() * Math.PI * 2;
-          x = -4.8 + Math.cos(pushAngle) * (3.4 + rng() * 1.6);
-          z = -22.5 + Math.sin(pushAngle) * (3.4 + rng() * 1.6);
+          x = -4.8 + Math.cos(pushAngle) * (3.35 + rng() * 1.4);
+          z = -22.5 + Math.sin(pushAngle) * (3.35 + rng() * 1.4);
         }
 
-        // Organic botanical patchiness: slightly bias species clustering using shifted noise
         const patchNoise = fbm2D(x * 0.08 + sIdx * 7.3, z * 0.08 - sIdx * 5.1, 2);
         if (!isForeground && patchNoise < -0.35) {
-          // Nudge into a richer nearby drift
-          x += Math.cos(sIdx * 1.4) * 4.5;
-          z += Math.sin(sIdx * 1.4) * 4.5;
+          x += Math.cos(sIdx * 1.4) * 3.8;
+          z += Math.sin(sIdx * 1.4) * 3.8;
         }
 
         const y = getTerrainHeight(x, z);
@@ -118,7 +145,8 @@ const FlowerField = forwardRef(function FlowerField(
         tiltQuat.setFromUnitVectors(up, slopeNormal);
         yawQuat.setFromAxisAngle(up, rng() * Math.PI * 2);
 
-        const scale = (0.78 + rng() * 0.48) * (isForeground ? 1.0 : 1.08);
+        // Harmonious natural scales so flowers never tower unnaturally or block the camera
+        const scale = (0.74 + rng() * 0.34) * (isForeground ? 1.0 : 1.06);
         dummy.position.set(x, y - 0.015, z);
         dummy.quaternion.copy(tiltQuat).multiply(yawQuat);
         dummy.rotateX((rng() - 0.5) * 0.16);

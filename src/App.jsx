@@ -7,6 +7,7 @@ import {
 } from './utils/devicePerformance';
 import { audioEngine } from './utils/audioEngine';
 import LoadingScreen from './components/ui/LoadingScreen';
+import OpeningVeil from './components/ui/OpeningVeil';
 import CinematicOverlay from './components/ui/CinematicOverlay';
 import ControlDock from './components/ui/ControlDock';
 import InteractionHint from './components/ui/InteractionHint';
@@ -23,12 +24,14 @@ export default function App() {
 
   const [sceneReady, setSceneReady] = useState(false);
   const [minDelayElapsed, setMinDelayElapsed] = useState(false);
+  const [giftOpened, setGiftOpened] = useState(false);
+  const [revealStage, setRevealStage] = useState(0);
 
   const [cinematicMode, setCinematicMode] = useState(true);
   const [currentScene, setCurrentScene] = useState(1);
   const [isNight, setIsNight] = useState(true);
   const [manualNightTarget, setManualNightTarget] = useState(null);
-  const [windIntensity, setWindIntensity] = useState(0.42);
+  const [windIntensity, setWindIntensity] = useState(0.4);
   const [snowEnabled, setSnowEnabled] = useState(true);
   const [particlesEnabled, setParticlesEnabled] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(false);
@@ -48,7 +51,7 @@ export default function App() {
     checkMobile();
     window.addEventListener('resize', checkMobile);
 
-    const timer = setTimeout(() => setMinDelayElapsed(true), 850);
+    const timer = setTimeout(() => setMinDelayElapsed(true), 800);
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', onFsChange);
 
@@ -57,6 +60,13 @@ export default function App() {
       clearTimeout(timer);
       document.removeEventListener('fullscreenchange', onFsChange);
     };
+  }, []);
+
+  const handleOpenGift = useCallback(async () => {
+    setGiftOpened(true);
+    setCinematicMode(true);
+    setSoundEnabled(true);
+    await audioEngine.setEnabled(true);
   }, []);
 
   const handleToggleSound = useCallback(async () => {
@@ -74,13 +84,19 @@ export default function App() {
   }, []);
 
   const handleToggleCinematic = useCallback(() => {
-    setCinematicMode((prev) => !prev);
+    setCinematicMode((prev) => {
+      if (prev) {
+        setRevealStage((stage) => Math.max(stage, 2));
+      }
+      return !prev;
+    });
   }, []);
 
   const handleReplay = useCallback(() => {
     setManualNightTarget(null);
     setIsNight(true);
     setCurrentScene(1);
+    setRevealStage(0);
     setCinematicMode(true);
     setReplaySignal((n) => n + 1);
   }, []);
@@ -88,6 +104,7 @@ export default function App() {
   const handleJumpScene = useCallback((sceneNum) => {
     setManualNightTarget(null);
     setCurrentScene(sceneNum);
+    setRevealStage(2);
     setIsNight(true);
     setJumpToSceneSignal((prev) => ({ scene: sceneNum, nonce: prev.nonce + 1 }));
   }, []);
@@ -129,12 +146,15 @@ export default function App() {
   }
 
   const showLoading = !(sceneReady && minDelayElapsed);
+  const showOpening = !showLoading && !giftOpened;
+  const showExperienceUI = !showLoading && giftOpened;
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#211633]">
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#17152B]">
       <Suspense fallback={null}>
         <GardenScene
           qualityPreset={qualityPreset}
+          giftOpened={giftOpened}
           cinematicMode={cinematicMode}
           manualNightTarget={manualNightTarget}
           replaySignal={replaySignal}
@@ -143,6 +163,7 @@ export default function App() {
           snowEnabled={snowEnabled}
           particlesEnabled={particlesEnabled}
           onSceneChange={setCurrentScene}
+          onRevealStageChange={setRevealStage}
           onDayNightSync={setIsNight}
           onHeartExplode={handleHeartExplode}
           onReady={() => setSceneReady(true)}
@@ -151,19 +172,20 @@ export default function App() {
         />
       </Suspense>
 
-      {!showLoading && (
+      {showExperienceUI && (
         <CinematicOverlay
-          currentScene={currentScene}
+          giftOpened={giftOpened}
+          revealStage={revealStage}
           heartExplodedCount={heartExplodedCount}
           cinematicMode={cinematicMode}
         />
       )}
 
-      {!showLoading && (
+      {showExperienceUI && (
         <InteractionHint isMobile={isMobile} cinematicMode={cinematicMode} />
       )}
 
-      {!showLoading && (
+      {showExperienceUI && (
         <ControlDock
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
@@ -186,6 +208,8 @@ export default function App() {
           onCycleQuality={handleCycleQuality}
         />
       )}
+
+      <OpeningVeil visible={showOpening} onOpenGift={handleOpenGift} />
 
       <LoadingScreen visible={showLoading} />
     </main>

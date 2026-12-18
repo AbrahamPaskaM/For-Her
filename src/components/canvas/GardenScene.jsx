@@ -1,7 +1,10 @@
-import { Suspense, useCallback, useEffect, useRef } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { EffectComposer, Bloom, DepthOfField, Vignette } from '@react-three/postprocessing';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import SkyAtmosphere from './SkyAtmosphere';
 import CelestialBodies from './CelestialBodies';
 import Terrain from './Terrain';
@@ -50,42 +53,60 @@ function RuntimeGovernor({ onFirstFrame, onAutoDowngrade, nightProgressRef, wind
   return null;
 }
 
-function PostEffects({ qualityPreset }) {
-  if (qualityPreset.postprocessing === 'none') {
-    return null;
-  }
+/**
+ * Three.js EffectComposer + UnrealBloomPass + OutputPass pipeline.
+ * Bypassed cleanly on mobile/low tier so mobile FPS remains smooth.
+ */
+function UnrealBloomPipeline({ qualityPreset }) {
+  const { gl, scene, camera, size } = useThree();
+  const enabled = qualityPreset.postprocessing !== 'none';
 
-  if (qualityPreset.postprocessing === 'minimal' || qualityPreset.postprocessing === 'bloom') {
-    return (
-      <EffectComposer multisampling={0}>
-        <Bloom
-          intensity={0.42}
-          luminanceThreshold={0.85}
-          luminanceSmoothing={0.35}
-          mipmapBlur
-        />
-        <Vignette eskil={false} offset={0.22} darkness={0.42} />
-      </EffectComposer>
+  const composerData = useMemo(() => {
+    if (!enabled) return null;
+
+    const composer = new EffectComposer(gl);
+    const renderPass = new RenderPass(scene, camera);
+
+    const strength = qualityPreset.postprocessing === 'full' ? 0.54 : 0.42;
+    const radius = qualityPreset.postprocessing === 'full' ? 0.70 : 0.60;
+    const threshold = 0.78;
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(size.width, size.height),
+      strength,
+      radius,
+      threshold
     );
-  }
+    const outputPass = new OutputPass();
 
-  return (
-    <EffectComposer multisampling={0}>
-      <DepthOfField
-        focusDistance={18}
-        focusRange={38}
-        bokehScale={0.95}
-        resolutionScale={0.65}
-      />
-      <Bloom
-        intensity={0.46}
-        luminanceThreshold={0.84}
-        luminanceSmoothing={0.36}
-        mipmapBlur
-      />
-      <Vignette eskil={false} offset={0.22} darkness={0.44} />
-    </EffectComposer>
-  );
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
+
+    return { composer, bloomPass };
+  }, [enabled, gl, scene, camera, qualityPreset.postprocessing]);
+
+  useEffect(() => {
+    if (!composerData) return;
+    const pr = Math.min(window.devicePixelRatio || 1, 2);
+    composerData.composer.setPixelRatio(pr);
+    composerData.composer.setSize(size.width, size.height);
+    composerData.bloomPass.resolution.set(size.width, size.height);
+  }, [composerData, size.width, size.height]);
+
+  useEffect(() => {
+    return () => {
+      composerData?.composer?.dispose();
+    };
+  }, [composerData]);
+
+  useFrame(() => {
+    if (composerData) {
+      composerData.composer.render();
+    }
+  }, 1);
+
+  return null;
 }
 
 export default function GardenScene({
@@ -106,8 +127,8 @@ export default function GardenScene({
   onAutoDowngrade,
   onContextLost,
 }) {
-  const nightProgressRef = useRef(0.92);
-  const treeLightProgressRef = useRef(0.08);
+  const nightProgressRef = useRef(0.18);
+  const treeLightProgressRef = useRef(0.12);
   const snowRevealRef = useRef(0.0);
   const heartFormProgressRef = useRef(0.0);
   const scene3ProgressRef = useRef(1);
@@ -143,14 +164,15 @@ export default function GardenScene({
   return (
     <Canvas
       dpr={qualityPreset.dpr}
-      camera={{ fov: 48, near: 0.12, far: 420, position: [0.35, 1.5, 19.5] }}
+      camera={{ fov: 48, near: 0.12, far: 420, position: [14.0, 14.5, 24.0] }}
       gl={{
         antialias: qualityPreset.tier === 'high',
         powerPreference: 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.02,
+        toneMappingExposure: 1.05,
       }}
       onCreated={({ gl }) => {
+        gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         const canvasEl = gl.domElement;
         const onLost = (e) => {
           e.preventDefault();
@@ -160,7 +182,7 @@ export default function GardenScene({
       }}
       className="w-full h-full touch-none"
     >
-      <color attach="background" args={['#17152B']} />
+      <color attach="background" args={['#0d0a1f']} />
 
       <hemisphereLight args={['#a995df', '#17152B', 0.85]} />
       <directionalLight position={[-10, 18, -28]} color="#e6dbf8" intensity={1.0} />
@@ -258,7 +280,7 @@ export default function GardenScene({
           onHeartExplode={handleHeartExplodeInternal}
         />
 
-        <PostEffects qualityPreset={qualityPreset} />
+        <UnrealBloomPipeline qualityPreset={qualityPreset} />
       </Suspense>
     </Canvas>
   );

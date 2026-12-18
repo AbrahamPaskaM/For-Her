@@ -3,8 +3,8 @@ import * as THREE from 'three';
 export function createFlowerMaterial({
   sunsetColor = new THREE.Color('#f2a6b8'),
   moonColor = new THREE.Color('#e8dcff'),
-  sunsetFog = new THREE.Color('#4a2748'),
-  nightFog = new THREE.Color('#1e1431'),
+  sunsetFog = new THREE.Color('#3B2344'),
+  nightFog = new THREE.Color('#1a102e'),
 } = {}) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -23,7 +23,7 @@ export function createFlowerMaterial({
       uMoonColor: { value: moonColor.clone() },
       uSunsetFogColor: { value: sunsetFog.clone() },
       uNightFogColor: { value: nightFog.clone() },
-      uFogDensity: { value: 0.013 },
+      uFogDensity: { value: 0.0138 },
     },
     vertexShader: /* glsl */ `
       attribute float aPart;
@@ -209,19 +209,37 @@ export function createFlowerMaterial({
           baseAlbedo = mix(baseAlbedo, snowWhite, petalSnowMask * 0.34 * uSnowEnabled);
           translucency = 0.82;
 
-          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.5);
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.3);
           float bloomPulse = vBloom * (0.65 + 0.35 * sin(uTime * 4.5 + vSeed));
-          vec3 glowTint = mix(vec3(0.85, 0.55, 0.67), vec3(0.91, 0.79, 0.54), 0.4);
-          emissive += glowTint * (bloomPulse * (0.52 + fresnel * 0.75) + vHoverGlow * 0.28 * (0.4 + fresnel));
+          vec3 glowTint = mix(vec3(0.95, 0.56, 0.72), vec3(1.0, 0.84, 0.56), 0.38);
+          emissive += glowTint * (bloomPulse * (0.68 + fresnel * 0.85) + vHoverGlow * 0.36 * (0.4 + fresnel));
 
-          // Controlled nocturnal petal luminance so colors stay rich against snow
-          emissive += vColor * uNightProgress * (0.09 + fresnel * 0.12) * (0.65 + 0.35 * uParticlesGlow);
+          // Staggered organic dusk-to-night ignition per flower instance
+          float ignite = smoothstep(0.0, 1.0, (uNightProgress - 0.15 - vSnowTrait * 0.45) / 0.33);
+          float coreGlow = pow(1.0 - clamp(v, 0.0, 1.0), 1.85);
+          float rimGlow = smoothstep(0.62, 1.0, v) * (0.28 + fresnel * 0.55);
+          float perFlowerVar = 0.78 + 0.42 * fract(sin(vSeed * 19.7 + vSnowTrait * 41.3) * 43758.5453);
+
+          // Romantic inner-petal luminescence radiating from flower cores & edges
+          vec3 roseLum = vec3(0.98, 0.48, 0.66);
+          vec3 coralLum = vec3(1.0, 0.62, 0.54);
+          vec3 goldLum = vec3(1.0, 0.86, 0.54);
+          vec3 pearlLum = vec3(1.0, 0.95, 0.92);
+          vec3 innerTone = vSnowTrait < 0.35
+            ? mix(roseLum, coralLum, vSnowTrait / 0.35)
+            : (vSnowTrait < 0.7 ? mix(coralLum, goldLum, (vSnowTrait - 0.35) / 0.35) : mix(goldLum, pearlLum, (vSnowTrait - 0.7) / 0.3));
+          vec3 petalGlowCol = mix(vColor * 1.18, innerTone, 0.48);
+
+          // Subtle breathing inner glow pushing key centers slightly > 1.0 for soft UnrealBloomPass halation
+          float breathe = 0.92 + 0.08 * sin(uTime * 1.35 + vSeed * 2.0);
+          emissive += petalGlowCol * ignite * perFlowerVar * breathe * (coreGlow * 0.58 + rimGlow * 0.32 + 0.14) * (0.72 + 0.28 * uParticlesGlow);
         } else {
           float domeGrad = smoothstep(0.4, 1.0, vPetalData.y);
           float grain = 0.92 + 0.08 * sin(vPetalData.z * 24.0 + vPetalData.y * 30.0);
-          baseAlbedo = mix(vec3(0.62, 0.44, 0.16), vec3(0.91, 0.79, 0.54), domeGrad) * grain;
-          translucency = 0.2;
-          emissive += vec3(0.91, 0.79, 0.54) * (0.1 + vBloom * 0.35 + vHoverGlow * 0.18);
+          baseAlbedo = mix(vec3(0.66, 0.48, 0.18), vec3(0.98, 0.84, 0.54), domeGrad) * grain;
+          translucency = 0.22;
+          float igniteCore = smoothstep(0.0, 1.0, (uNightProgress - 0.15 - vSnowTrait * 0.45) / 0.33);
+          emissive += vec3(1.08, 0.88, 0.56) * (0.28 + igniteCore * 0.68 + vBloom * 0.45 + vHoverGlow * 0.28);
         }
 
         vec3 lit = baseAlbedo * (ambient + keyColor * wrapDiff + treeWarmth)

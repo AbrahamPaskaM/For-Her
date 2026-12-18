@@ -102,13 +102,13 @@ export default function FirefliesParticles({
             if (d > 0.5) discard;
 
             float core = exp(-d * d * 28.0);
-            float halo = exp(-d * 5.5) * 0.45;
-            vec3 warmGold = vec3(1.0, 0.88, 0.42);
-            vec3 limeFirefly = vec3(0.75, 1.0, 0.48);
-            vec3 roseSpark = vec3(1.0, 0.68, 0.88);
-            vec3 col = mix(mix(warmGold, limeFirefly, smoothstep(0.0, 0.65, vHue)), roseSpark, smoothstep(0.7, 1.0, vHue));
+            float halo = exp(-d * 5.2) * 0.48;
+            vec3 warmGold = vec3(1.0, 0.85, 0.48);
+            vec3 champagne = vec3(0.96, 0.82, 0.62);
+            vec3 softRose = vec3(0.98, 0.62, 0.78);
+            vec3 col = mix(mix(warmGold, champagne, smoothstep(0.0, 0.62, vHue)), softRose, smoothstep(0.55, 1.0, vHue));
 
-            gl_FragColor = vec4(col * (1.35 + core), (core + halo) * vGlow);
+            gl_FragColor = vec4(col * (1.28 + core * 0.45), (core + halo) * vGlow);
           }
         `,
       }),
@@ -192,37 +192,40 @@ export default function FirefliesParticles({
             if (d > 0.5) discard;
             float soft = exp(-d * d * 18.0);
             vec3 dayCol = vec3(1.0, 0.82, 0.60);
-            vec3 nightCol = vec3(0.84, 0.72, 1.0);
-            gl_FragColor = vec4(mix(dayCol, nightCol, vNight) * 1.15, soft * vAlpha);
+            vec3 nightCol = vec3(0.98, 0.78, 0.64);
+            gl_FragColor = vec4(mix(dayCol, nightCol, vNight) * 1.12, soft * vAlpha * 0.72);
           }
         `,
       }),
     []
   );
 
-  // 3. Scene 3 Gathering Magic Vortex Particles around center / heart
+  // 3. Harmonized Rising Starlight Embers & Fireflies drifting gently from the meadow toward the sky heart
   const gatherGeom = useMemo(() => {
-    const count = Math.round(qualityPreset.fireflyCount * 1.15);
+    const count = Math.round(qualityPreset.fireflyCount * 0.95);
     const rng = mulberry32(7104);
     const positions = new Float32Array(count * 3);
-    const seeds = new Float32Array(count * 3);
+    const seeds = new Float32Array(count * 4); // phase, speed, sizeSeed, tint
 
     for (let i = 0; i < count; i++) {
-      const ang = rng() * Math.PI * 2;
-      const rad = 2.0 + rng() * 14.0;
-      const y = 1.5 + rng() * 18.0;
-      positions[i * 3] = Math.cos(ang) * rad;
-      positions[i * 3 + 1] = y;
-      positions[i * 3 + 2] = -28 + Math.sin(ang) * rad * 0.7;
+      // Spawn spread gracefully across the meadow corridor rising toward the heart (2.4, 11.2, -50)
+      const spreadX = (rng() - 0.5) * 26.0 + 1.4;
+      const spreadZ = -18.0 - rng() * 34.0;
+      const startY = getTerrainHeight(spreadX, spreadZ) + 0.4 + rng() * 1.2;
 
-      seeds[i * 3] = rng() * Math.PI * 2;
-      seeds[i * 3 + 1] = 0.5 + rng() * 1.2;
-      seeds[i * 3 + 2] = rng();
+      positions[i * 3] = spreadX;
+      positions[i * 3 + 1] = startY;
+      positions[i * 3 + 2] = spreadZ;
+
+      seeds[i * 4] = rng();                    // staggered cycle phase 0..1
+      seeds[i * 4 + 1] = 0.055 + rng() * 0.06; // gentle upward drift speed
+      seeds[i * 4 + 2] = rng();                // varied ember size
+      seeds[i * 4 + 3] = rng();                // warm-gold vs soft-rose tint
     }
 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 3));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
     return g;
   }, [qualityPreset.fireflyCount]);
 
@@ -239,7 +242,7 @@ export default function FirefliesParticles({
           uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
         },
         vertexShader: /* glsl */ `
-          attribute vec3 aSeed;
+          attribute vec4 aSeed;
           uniform float uTime;
           uniform float uGatherProgress;
           uniform float uEnabled;
@@ -249,18 +252,36 @@ export default function FirefliesParticles({
           varying float vTint;
 
           void main() {
-            vTint = aSeed.z;
-            float angle = uTime * 0.28 * aSeed.y + aSeed.x;
+            vTint = aSeed.w;
             float pull = smoothstep(0.0, 1.0, uGatherProgress);
 
-            // Spiral inward & upward toward the center above the meadow
-            vec3 target = vec3(0.0, 14.5 + sin(angle) * 3.5, -42.0);
-            vec3 swirl = vec3(cos(angle) * (4.0 + aSeed.z * 7.0), sin(uTime * 0.9 + aSeed.x) * 2.5, sin(angle) * 4.5);
-            vec3 pos = mix(position, target + swirl, pull * 0.78);
+            // Continuous gentle rise from the flower meadow toward the sky heart (2.4, 11.2, -50)
+            float cycle = fract(aSeed.x + uTime * aSeed.y);
+            float easeRise = cycle * cycle * (3.0 - 2.0 * cycle);
+
+            vec3 heartTarget = vec3(
+              2.4 + cos(aSeed.x * 6.28318 + uTime * 0.25) * (2.6 + aSeed.z * 3.8),
+              10.6 + sin(aSeed.w * 6.28318 + uTime * 0.32) * 2.4,
+              -49.5 + sin(aSeed.x * 6.28318) * 2.2
+            );
+
+            vec3 pos = mix(position, heartTarget, easeRise);
+            // Soft curling breeze drift along ascent, keeping clear of upper-center subtitle band
+            float curl = sin(cycle * 3.14159);
+            pos.x += sin(uTime * 0.55 + aSeed.x * 12.0) * 1.45 * curl;
+            pos.y += sin(uTime * 0.72 + aSeed.w * 9.0) * 0.45 * curl;
+            pos.z += cos(uTime * 0.48 + aSeed.x * 10.0) * 1.1 * curl;
+
+            float lifeFade = smoothstep(0.0, 0.16, cycle) * (1.0 - smoothstep(0.76, 1.0, cycle));
+            float twinkle = 0.52 + 0.48 * sin(uTime * (2.2 + aSeed.z * 1.8) + aSeed.x * 18.0);
+            // Keep upper-center text band serene by softening any ember rising above the heart
+            float headerClear = 1.0 - smoothstep(13.2, 16.5, pos.y) * smoothstep(9.0, 2.5, abs(pos.x));
 
             vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-            vAlpha = pull * uEnabled * (0.45 + 0.55 * sin(uTime * 2.3 + aSeed.x * 3.0));
-            gl_PointSize = (1.1 + aSeed.z * 1.4) * uPixelRatio * (160.0 / max(-mv.z, 1.0));
+            vAlpha = pull * uEnabled * lifeFade * twinkle * headerClear * 0.85;
+
+            float emberScale = 0.42 + pow(aSeed.z, 1.6) * 0.92;
+            gl_PointSize = clamp(emberScale * uPixelRatio * (115.0 / max(-mv.z, 1.0)), 1.6, 7.6);
             gl_Position = projectionMatrix * mv;
           }
         `,
@@ -272,11 +293,13 @@ export default function FirefliesParticles({
             if (vAlpha < 0.01) discard;
             float d = length(gl_PointCoord - 0.5);
             if (d > 0.5) discard;
-            float glow = exp(-d * d * 24.0);
-            vec3 c1 = vec3(1.0, 0.68, 0.86);
-            vec3 c2 = vec3(0.82, 0.74, 1.0);
-            vec3 col = mix(c1, c2, vTint);
-            gl_FragColor = vec4(col * 1.4, glow * vAlpha);
+            float core = exp(-d * d * 32.0);
+            float halo = exp(-d * 5.8) * 0.42;
+            vec3 warmGold = vec3(1.0, 0.84, 0.52);
+            vec3 softRose = vec3(0.98, 0.60, 0.76);
+            vec3 warmIvory = vec3(1.0, 0.96, 0.90);
+            vec3 col = mix(mix(warmGold, softRose, vTint), warmIvory, core * 0.35);
+            gl_FragColor = vec4(col * 1.32, (core + halo) * vAlpha);
           }
         `,
       }),

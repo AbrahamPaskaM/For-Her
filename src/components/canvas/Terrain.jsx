@@ -37,7 +37,7 @@ export default function Terrain({
         uSnowEnabled: { value: 1 },
         uSunsetFogColor: { value: new THREE.Color(GARDEN_CONFIG.atmosphere.sunset.fogColor) },
         uNightFogColor: { value: new THREE.Color(GARDEN_CONFIG.atmosphere.night.fogColor) },
-        uFogDensity: { value: 0.013 },
+        uFogDensity: { value: 0.0138 },
         uSunDir: { value: new THREE.Vector3(0.28, 0.22, -0.93).normalize() },
         uMoonDir: { value: new THREE.Vector3(-0.18, 0.44, -0.88).normalize() },
         uTreeLightPos: { value: new THREE.Vector3(-5.3, 2.8, -22.5) },
@@ -92,8 +92,8 @@ export default function Terrain({
 
           // Rich pine-moss soil blended with sculpted purple-tinted winter snowdrifts (~48% snow, never solid white)
           vec3 pineGround = mix(vec3(0.06, 0.15, 0.11), vec3(0.10, 0.23, 0.16), patchTex);
-          vec3 snowShadow = vec3(0.46, 0.42, 0.58); // soft #302342 violet-tinted snow shadow
-          vec3 snowLit = vec3(0.84, 0.80, 0.88);    // soft #FFF9F2 snow highlights
+          vec3 snowShadow = vec3(0.28, 0.23, 0.40); // velvety deep-violet winter snow shadow
+          vec3 snowLit = vec3(0.76, 0.72, 0.84);    // soft #FFF9F2 moonlit snow highlights
           vec3 snowPatch = mix(snowShadow, snowLit, diff * 0.72 + patchTex * 0.28);
           vec3 base = mix(pineGround, snowPatch, snowDrift * 0.76 * uSnowEnabled);
 

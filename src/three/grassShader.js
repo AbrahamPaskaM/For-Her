@@ -55,8 +55,8 @@ export function createGrassBladeGeometry() {
 }
 
 export function createGrassMaterial({
-  sunsetFog = new THREE.Color('#4a2748'),
-  nightFog = new THREE.Color('#1e1431'),
+  sunsetFog = new THREE.Color('#3B2344'),
+  nightFog = new THREE.Color('#1a102e'),
 } = {}) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -72,7 +72,7 @@ export function createGrassMaterial({
       uTreeLightPos: { value: new THREE.Vector3(-5.3, 2.8, -22.5) },
       uSunsetFogColor: { value: sunsetFog.clone() },
       uNightFogColor: { value: nightFog.clone() },
-      uFogDensity: { value: 0.0125 },
+      uFogDensity: { value: 0.0138 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aGrassSeed;

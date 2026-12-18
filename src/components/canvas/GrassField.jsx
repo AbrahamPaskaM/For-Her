@@ -55,13 +55,32 @@ export default function GrassField({
       });
     }
 
+    // Midground center-left & lower-left foreground grass patches eliminating bare bluish-gray gaps
+    const extraMidPatches = [
+      { x: -3.2, z: -8.5, r: 3.6 },
+      { x: -7.5, z: -12.5, r: 4.0 },
+      { x: -1.8, z: -15.5, r: 3.8 },
+      { x: -8.5, z: -19.5, r: 3.6 },
+      { x: 1.5, z: -12.0, r: 3.4 },
+      { x: -1.2, z: -22.5, r: 3.2 },
+      { x: -2.2, z: 2.2, r: 2.8 },
+      { x: -0.4, z: 2.4, r: 2.2 },
+    ];
+
     for (let i = 0; i < count; i++) {
       const fgRatio = qualityPreset.tier === 'low' ? 0.78 : 0.64;
       const isForeground = i < count * fgRatio;
       let x;
       let z;
       if (isForeground) {
-        if (rng() < 0.58) {
+        const pick = rng();
+        if (pick < 0.24) {
+          const patch = extraMidPatches[i % extraMidPatches.length];
+          const ang = rng() * Math.PI * 2;
+          const rad = Math.sqrt(rng()) * patch.r;
+          x = patch.x + Math.cos(ang) * rad;
+          z = patch.z + Math.sin(ang) * rad;
+        } else if (pick < 0.70) {
           const patch = grassPatches[i % grassPatches.length];
           const ang = rng() * Math.PI * 2;
           const rad = Math.sqrt(rng()) * patch.r;
@@ -72,8 +91,16 @@ export default function GrassField({
           z = -24 + rng() * 48;
         }
       } else {
-        x = (rng() - 0.5) * 125;
-        z = -90 + rng() * 130;
+        if (rng() < 0.20) {
+          const patch = extraMidPatches[i % 6];
+          const ang = rng() * Math.PI * 2;
+          const rad = Math.sqrt(rng()) * patch.r * 1.4;
+          x = patch.x + Math.cos(ang) * rad;
+          z = patch.z + Math.sin(ang) * rad;
+        } else {
+          x = (rng() - 0.5) * 125;
+          z = -90 + rng() * 130;
+        }
       }
 
       const clump = fbm2D(x * 0.14, z * 0.14, 2);

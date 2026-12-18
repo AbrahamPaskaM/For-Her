@@ -52,6 +52,60 @@ function buildArcLengthTable(samples = 512) {
   };
 }
 
+/**
+ * Builds a closed luminous ribbon along the exact 2D parametric heart curve
+ * for the subtle additive glow trail underneath the firefly particles.
+ */
+function createHeartRibbonGeometry(segments = 192, halfWidth = 0.22) {
+  const positions = new Float32Array((segments + 1) * 2 * 3);
+  const uvs = new Float32Array((segments + 1) * 2 * 2);
+  const indices = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const u = i / segments;
+    const t = u * Math.PI * 2;
+    const [x, y] = sampleHeartPoint(t, HEART_SCALE);
+
+    // Numerical tangent & outward normal in XY plane
+    const eps = 0.004;
+    const [x2, y2] = sampleHeartPoint(t + eps, HEART_SCALE);
+    const [x0, y0] = sampleHeartPoint(t - eps, HEART_SCALE);
+    const tx = x2 - x0;
+    const ty = y2 - y0;
+    const tLen = Math.hypot(tx, ty) || 1;
+    const nx = ty / tLen;
+    const ny = -tx / tLen;
+
+    const vIdx = i * 2;
+    positions[vIdx * 3] = x - nx * halfWidth;
+    positions[vIdx * 3 + 1] = y - ny * halfWidth;
+    positions[vIdx * 3 + 2] = -0.04;
+
+    positions[(vIdx + 1) * 3] = x + nx * halfWidth;
+    positions[(vIdx + 1) * 3 + 1] = y + ny * halfWidth;
+    positions[(vIdx + 1) * 3 + 2] = -0.04;
+
+    uvs[vIdx * 2] = u;
+    uvs[vIdx * 2 + 1] = 0.0;
+    uvs[(vIdx + 1) * 2] = u;
+    uvs[(vIdx + 1) * 2 + 1] = 1.0;
+
+    if (i < segments) {
+      const a = vIdx;
+      const b = vIdx + 1;
+      const c = vIdx + 2;
+      const d = vIdx + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  g.setIndex(indices);
+  return g;
+}
+
 export default function GlowingHeart({
   nightProgressRef,
   heartFormProgressRef,
@@ -60,6 +114,7 @@ export default function GlowingHeart({
 }) {
   const groupRef = useRef();
   const heartMatRef = useRef();
+  const ribbonMatRef = useRef();
   const auraMatRef = useRef();
   const auraMeshRef = useRef();
   const burstMatRef = useRef();
@@ -80,12 +135,89 @@ export default function GlowingHeart({
     };
   }, [hovered]);
 
-  // Stable base particle array along the mathematically defined 2D heart curve:
-  // - 68% arc-length-uniform crisp outline (continuously visible)
-  // - 18% subtle inner heart contour particles
+  const ribbonGeom = useMemo(() => createHeartRibbonGeometry(192, 0.28), []);
+  const ribbonMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uFormProgress: { value: 0 },
+          uExplodeAge: { value: 99 },
+          uVisibility: { value: 1 },
+          uHover: { value: 0 },
+          uPulse: { value: 0 },
+        },
+        vertexShader: /* glsl */ `
+          uniform float uFormProgress;
+          uniform float uExplodeAge;
+          uniform float uHover;
+          uniform float uPulse;
+          varying vec2 vUv;
+          varying float vFormFade;
+
+          void main() {
+            vUv = uv;
+            float easeF = 1.0 - pow(1.0 - clamp(uFormProgress, 0.0, 1.0), 3.0);
+            float formScale = mix(1.22, 1.0, easeF);
+            float clickExpand = 0.0;
+            if (uExplodeAge >= 0.0 && uExplodeAge < 3.6) {
+              clickExpand = sin(min(uExplodeAge / 0.5, 1.0) * 3.14159) * 0.11;
+            }
+            float beat = (1.0 + uPulse * 0.05 + uHover * 0.045 + clickExpand) * formScale;
+            vFormFade = mix(0.22, 1.0, easeF);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position * beat, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform float uExplodeAge;
+          uniform float uVisibility;
+          uniform float uHover;
+          uniform float uPulse;
+          varying vec2 vUv;
+          varying float vFormFade;
+
+          void main() {
+            float across = abs(vUv.y - 0.5) * 2.0;
+            float coreTrail = exp(-across * across * 24.0);
+            float softWash = exp(-across * across * 4.5) * 0.42;
+
+            // Gentle traveling golden-pink shimmer along the curve
+            float chaseA = 0.5 + 0.5 * sin(vUv.x * 6.28318 * 2.0 - uTime * 1.15);
+            float chaseB = 0.5 + 0.5 * sin(vUv.x * 6.28318 * 3.0 + uTime * 0.72);
+            float shimmer = 0.76 + 0.24 * (chaseA * 0.65 + chaseB * 0.35);
+
+            float scatterDim = 1.0;
+            if (uExplodeAge >= 0.0 && uExplodeAge < 3.4) {
+              float dip = smoothstep(0.05, 0.55, uExplodeAge) * (1.0 - smoothstep(1.1, 3.2, uExplodeAge));
+              scatterDim = 1.0 - dip * 0.55;
+            }
+
+            vec3 rose = vec3(0.96, 0.56, 0.74);
+            vec3 gold = vec3(1.0, 0.84, 0.56);
+            vec3 warmWhite = vec3(1.0, 0.96, 0.92);
+            vec3 col = mix(rose, gold, chaseA * 0.58);
+            col = mix(col, warmWhite, coreTrail * 0.42);
+
+            float strength = (coreTrail * 0.62 + softWash * 0.38) * shimmer * (0.95 + uPulse * 0.22 + uHover * 0.35);
+            float alpha = strength * uVisibility * vFormFade * scatterDim;
+            gl_FragColor = vec4(col * strength * 1.15 * uVisibility * vFormFade * scatterDim, clamp(alpha, 0.0, 1.0));
+          }
+        `,
+      }),
+    []
+  );
+
+  // Denser stable base particle array along the mathematically defined 2D heart curve:
+  // - 70% arc-length-uniform luminous outline (continuously visible)
+  // - 16% subtle inner heart contour particles
   // - 14% secondary particles orbiting along the outer heart curve in GLSL
   const heartGeom = useMemo(() => {
-    const count = qualityPreset.heartNodes;
+    const count = Math.round(qualityPreset.heartNodes * 1.45);
     const rng = mulberry32(9911);
     const getArcT = buildArcLengthTable(512);
 
@@ -93,7 +225,7 @@ export default function GlowingHeart({
     const scatterDirs = new Float32Array(count * 3);
     const seeds = new Float32Array(count * 4); // x: paramT, y: size, z: hueMix, w: role (0=inner, 0.5=orbit, 1=outline)
 
-    const outlineEnd = Math.floor(count * 0.68);
+    const outlineEnd = Math.floor(count * 0.70);
     const innerEnd = Math.floor(count * 0.86);
 
     for (let i = 0; i < count; i++) {
@@ -105,11 +237,14 @@ export default function GlowingHeart({
 
       if (i < outlineEnd) {
         role = 1.0;
-        paramT = getArcT(i / outlineEnd);
+        paramT = getArcT((i + (rng() - 0.5) * 0.35) / outlineEnd);
         const [px, py] = sampleHeartPoint(paramT, HEART_SCALE);
-        hx = px;
-        hy = py;
-        hz = (rng() - 0.5) * 0.08;
+        // Subtle feathering around the exact outline for a rich glowing firefly ribbon
+        const jitter = (rng() - 0.5) * 0.14;
+        const len = Math.hypot(px, py) || 1;
+        hx = px + (px / len) * jitter;
+        hy = py + (py / len) * jitter;
+        hz = (rng() - 0.5) * 0.16;
       } else if (i < innerEnd) {
         role = 0.0;
         const innerIdx = i - outlineEnd;
@@ -139,13 +274,13 @@ export default function GlowingHeart({
       const len = Math.hypot(hx, hy) || 1;
       const nx = hx / len;
       const ny = hy / len;
-      const radius = role > 0.8 ? 0.35 + rng() * 0.35 : 1.1 + rng() * 1.2;
+      const radius = role > 0.8 ? 0.38 + rng() * 0.42 : 1.1 + rng() * 1.25;
       scatterDirs[i * 3] = nx * radius;
       scatterDirs[i * 3 + 1] = ny * radius;
       scatterDirs[i * 3 + 2] = (rng() - 0.5) * 0.6;
 
       seeds[i * 4] = paramT;
-      seeds[i * 4 + 1] = role > 0.8 ? 1.15 + rng() * 0.25 : role > 0.3 ? 0.72 + rng() * 0.22 : 0.7 + rng() * 0.25;
+      seeds[i * 4 + 1] = role > 0.8 ? 1.25 + rng() * 0.55 : role > 0.3 ? 0.85 + rng() * 0.35 : 0.82 + rng() * 0.32;
       seeds[i * 4 + 2] = rng();
       seeds[i * 4 + 3] = role;
     }
@@ -232,15 +367,15 @@ export default function GlowingHeart({
             }
 
             vEnergy = explodeEnv;
-            float twinkle = 0.8 + 0.2 * sin(uTime * 2.1 + aSeed.x * 4.0);
-            float roleAlpha = vRole > 0.8 ? 0.96 : (vRole > 0.3 ? 0.58 : 0.40);
+            float twinkle = 0.78 + 0.22 * sin(uTime * (2.2 + aSeed.z * 1.1) + aSeed.x * 4.0);
+            float roleAlpha = vRole > 0.8 ? 1.0 : (vRole > 0.3 ? 0.72 : 0.52);
             // Keep outline softly visible even before full formation so heart never disappears
-            float formAlpha = mix(0.28, 1.0, easeF);
+            float formAlpha = mix(0.32, 1.0, easeF);
             vAlpha = uVisibility * formAlpha * twinkle * roleAlpha;
 
             vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-            float rawSize = aSeed.y * uPixelRatio * (108.0 / max(-mv.z, 1.0)) * (0.94 + uHover * 0.16 + uPulse * 0.06 + explodeEnv * 0.14);
-            gl_PointSize = clamp(rawSize, 2.0, 9.5);
+            float rawSize = aSeed.y * uPixelRatio * (132.0 / max(-mv.z, 1.0)) * (0.96 + uHover * 0.18 + uPulse * 0.10 + explodeEnv * 0.16);
+            gl_PointSize = clamp(rawSize, 2.6, 12.0);
             gl_Position = projectionMatrix * mv;
           }
         `,
@@ -255,17 +390,18 @@ export default function GlowingHeart({
             float d = length(gl_PointCoord - 0.5);
             if (d > 0.5) discard;
 
-            float core = exp(-d * d * 34.0);
-            float halo = exp(-d * 6.0) * 0.28;
+            float core = exp(-d * d * 28.0);
+            float halo = exp(-d * 5.2) * 0.38;
 
-            vec3 pink = vec3(0.86, 0.55, 0.68);      // #D98BAA
-            vec3 gold = vec3(0.91, 0.79, 0.54);      // #E8C98A
-            vec3 warmWhite = vec3(1.0, 0.976, 0.949); // #FFF9F2
+            vec3 pink = vec3(0.96, 0.56, 0.74);      // luminous romantic rose
+            vec3 gold = vec3(1.0, 0.84, 0.54);       // warm champagne gold
+            vec3 warmWhite = vec3(1.0, 0.98, 0.94);  // #FFF9F2
 
-            vec3 col = vHue < 0.48 ? mix(pink, warmWhite, (vHue / 0.48) * 0.32) : mix(pink, gold, (vHue - 0.48) / 0.52);
-            col = mix(col, warmWhite, core * (0.38 + vRole * 0.18 + vEnergy * 0.14));
+            vec3 col = vHue < 0.48 ? mix(pink, warmWhite, (vHue / 0.48) * 0.36) : mix(pink, gold, (vHue - 0.48) / 0.52);
+            col = mix(col, warmWhite, core * (0.46 + vRole * 0.22 + vEnergy * 0.16));
 
-            gl_FragColor = vec4(col * (0.86 + vRole * 0.16 + vEnergy * 0.16), (core + halo) * vAlpha);
+            // Push luminous firefly cores slightly above 1.0 for dreamy UnrealBloomPass halation
+            gl_FragColor = vec4(col * (1.18 + vRole * 0.30 + vEnergy * 0.22), (core + halo) * vAlpha);
           }
         `,
       }),
@@ -299,9 +435,9 @@ export default function GlowingHeart({
 
           void main() {
             float d = length(vUv - 0.5) * 2.0;
-            float glow = exp(-d * d * 5.2) * (0.11 + uHover * 0.08 + uPulse * 0.03);
-            vec3 col = mix(vec3(0.86, 0.55, 0.68), vec3(0.91, 0.79, 0.54), d * 0.55);
-            gl_FragColor = vec4(col * glow * uVisibility, glow * uVisibility * smoothstep(1.0, 0.18, d));
+            float glow = exp(-d * d * 4.4) * (0.19 + uHover * 0.10 + uPulse * 0.05);
+            vec3 col = mix(vec3(0.95, 0.56, 0.72), vec3(0.98, 0.83, 0.55), d * 0.52);
+            gl_FragColor = vec4(col * glow * uVisibility, glow * uVisibility * smoothstep(1.0, 0.14, d));
           }
         `,
       }),
@@ -414,12 +550,14 @@ export default function GlowingHeart({
   useEffect(() => {
     return () => {
       heartGeom.dispose();
+      ribbonGeom.dispose();
       burstGeom.dispose();
       heartMat.dispose();
+      ribbonMat.dispose();
       auraMat.dispose();
       burstMat.dispose();
     };
-  }, [heartGeom, burstGeom, heartMat, auraMat, burstMat]);
+  }, [heartGeom, ribbonGeom, burstGeom, heartMat, ribbonMat, auraMat, burstMat]);
 
   useFrame(({ clock, camera }, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -454,6 +592,15 @@ export default function GlowingHeart({
       heartMatRef.current.uniforms.uVisibility.value = visibility;
       heartMatRef.current.uniforms.uHover.value = hoverLerpRef.current;
       heartMatRef.current.uniforms.uPulse.value = pulse;
+    }
+
+    if (ribbonMatRef.current) {
+      ribbonMatRef.current.uniforms.uTime.value = t;
+      ribbonMatRef.current.uniforms.uFormProgress.value = formProgress;
+      ribbonMatRef.current.uniforms.uExplodeAge.value = explodeAge;
+      ribbonMatRef.current.uniforms.uVisibility.value = visibility;
+      ribbonMatRef.current.uniforms.uHover.value = hoverLerpRef.current;
+      ribbonMatRef.current.uniforms.uPulse.value = pulse;
     }
 
     if (auraMatRef.current) {
@@ -493,12 +640,17 @@ export default function GlowingHeart({
 
   return (
     <group ref={groupRef} position={HEART_WORLD_POS}>
+      {/* Subtle additive luminous ribbon trail beneath the firefly heart particles */}
+      <mesh geometry={ribbonGeom} frustumCulled={false}>
+        <primitive object={ribbonMat} ref={ribbonMatRef} attach="material" />
+      </mesh>
+
       <points key={`heart-${qualityPreset.heartNodes}`} geometry={heartGeom} frustumCulled={false}>
         <primitive object={heartMat} ref={heartMatRef} attach="material" />
       </points>
 
       <mesh ref={auraMeshRef}>
-        <planeGeometry args={[15, 15]} />
+        <planeGeometry args={[17, 17]} />
         <primitive object={auraMat} ref={auraMatRef} attach="material" />
       </mesh>
 

@@ -183,7 +183,7 @@ export default function ChristmasTree({
           uNightProgress: { value: 1 },
           uTreeLight: { value: 1 },
           uSnowEnabled: { value: 1 },
-          uNightFogColor: { value: new THREE.Color('#1E1734') },
+          uNightFogColor: { value: new THREE.Color('#1a102e') },
           uSunsetFogColor: { value: new THREE.Color('#3B2344') },
         },
         vertexShader: /* glsl */ `
@@ -237,7 +237,7 @@ export default function ChristmasTree({
             vec3 lit = base * (ambient + moonFill) + base * warmGlow;
 
             float dist = length(cameraPosition - vWorldPos);
-            float fogFactor = clamp(1.0 - exp(-pow(dist * 0.013, 1.55)), 0.0, 1.0);
+            float fogFactor = clamp(1.0 - exp(-pow(dist * 0.0138, 1.55)), 0.0, 1.0);
             vec3 fogColor = mix(uSunsetFogColor, uNightFogColor, uNightProgress);
             gl_FragColor = vec4(mix(lit, fogColor, fogFactor), 1.0);
           }
@@ -380,7 +380,7 @@ export default function ChristmasTree({
             vec3 warmAmber = vec3(1.0, 0.89, 0.66);
             vec3 roseTint = vec3(0.85, 0.55, 0.67);
             vec3 col = vHue > 0.88 ? roseTint : mix(gold, warmAmber, core);
-            gl_FragColor = vec4(col * 1.15, (core + halo) * vGlow);
+            gl_FragColor = vec4(col * 1.38, (core + halo) * vGlow);
           }
         `,
       }),

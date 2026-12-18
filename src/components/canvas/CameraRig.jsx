@@ -2,13 +2,17 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import gsap from 'gsap';
-import { GARDEN_CONFIG } from '../../config/gardenConfig';
 import { getTerrainHeight } from '../../utils/noise';
 
+const SPIRAL_DURATION = 4.6;
+
 /**
- * Orchestrates the emotional Opening Sequence ("Open My Gift"),
- * GSAP progressive reveals (camera glide, tree lights, snowfall, heart formation),
- * mouse parallax, drag-to-look (mouse + touch), and Free Exploration controls.
+ * Pass 1 Camera Choreography:
+ * - Smooth spiral-down intro camera when OPEN MY GIFT or Replay is triggered:
+ *   starts high above the meadow and spirals smoothly down via k = 1 - ease(t / 4.6)
+ *   into an intimate low eye-level angle inside the flowers.
+ * - Transitions dusk/sunset -> starry winter midnight smoothly.
+ * - Gently drifts/orbits in Cinematic mode once landed, preserving Free Exploration controls.
  */
 export default function CameraRig({
   giftOpened,
@@ -30,9 +34,10 @@ export default function CameraRig({
   const manualTweenRef = useRef(null);
   const lastJumpNonceRef = useRef(0);
   const animState = useRef({
-    pathT: 0,
-    night: 0.92,
-    treeLight: 0.08,
+    introT: 0,      // 0..SPIRAL_DURATION seconds for spiral-down descent
+    driftTime: 0,   // gentle post-landing orbit drift
+    night: 0.16,    // starts at warm golden dusk -> sunset -> midnight (1.0)
+    treeLight: 0.12,
     snowReveal: 0.0,
     heartForm: 0.0,
   });
@@ -43,8 +48,8 @@ export default function CameraRig({
   const isDragging = useRef(false);
   const lastPointer = useRef({ x: 0, y: 0 });
   const dragOffset = useRef({ yaw: 0, pitch: 0 });
-  const freeLook = useRef({ yaw: 0, pitch: 0.08 });
-  const freePos = useRef(new THREE.Vector3(0.35, 1.5, 19.5));
+  const freeLook = useRef({ yaw: 0, pitch: 0.12 });
+  const freePos = useRef(new THREE.Vector3(0.0, getTerrainHeight(0, 6.2) + 0.92, 6.2));
   const keysPressed = useRef(new Set());
   const pinchDistRef = useRef(null);
 
@@ -54,37 +59,17 @@ export default function CameraRig({
   giftOpenedRef.current = giftOpened;
   cinematicModeRef.current = cinematicMode;
 
-  // Smooth cinematic glide framing foreground flowers, pine tree (left), Ivory Moon & Heart (center-right)
-  const { posCurve, lookCurve } = useMemo(() => {
-    const posPoints = [
-      new THREE.Vector3(0.35, getTerrainHeight(0.35, 19.5) + 1.25, 19.5),
-      new THREE.Vector3(-0.2, getTerrainHeight(-0.2, 14.0) + 1.38, 14.0),
-      new THREE.Vector3(0.35, getTerrainHeight(0.35, 8.5) + 1.54, 8.5),
-      new THREE.Vector3(-0.25, getTerrainHeight(-0.25, 3.5) + 1.72, 3.5),
-      new THREE.Vector3(0.15, getTerrainHeight(0.15, 0.2) + 1.88, 0.2),
-      new THREE.Vector3(0.0, getTerrainHeight(0.0, -1.5) + 2.0, -1.5),
-    ];
-
-    const lookPoints = [
-      new THREE.Vector3(-0.4, 5.2, -32.0),
-      new THREE.Vector3(-0.5, 5.6, -35.0),
-      new THREE.Vector3(-0.5, 6.2, -38.0),
-      new THREE.Vector3(-0.3, 7.0, -42.0),
-      new THREE.Vector3(-0.2, 7.8, -46.0),
-      new THREE.Vector3(-0.2, 8.4, -50.0),
-    ];
-
-    return {
-      posCurve: new THREE.CatmullRomCurve3(posPoints, false, 'catmullrom', 0.5),
-      lookCurve: new THREE.CatmullRomCurve3(lookPoints, false, 'catmullrom', 0.5),
-    };
-  }, []);
+  const anchorTarget = useMemo(() => new THREE.Vector3(-0.35, 5.4, -36.0), []);
+  const landPos = useMemo(
+    () => new THREE.Vector3(0.0, getTerrainHeight(0.0, 6.2) + 0.9, 6.2),
+    []
+  );
 
   const tempPos = useMemo(() => new THREE.Vector3(), []);
   const tempLook = useMemo(() => new THREE.Vector3(), []);
   const tempDir = useMemo(() => new THREE.Vector3(), []);
 
-  // Build GSAP Opening Sequence & 3-Chapter Journey
+  // Build GSAP spiral-down opening & twilight-to-midnight progression
   useEffect(() => {
     if (manualTweenRef.current) {
       manualTweenRef.current.kill();
@@ -95,57 +80,62 @@ export default function CameraRig({
     }
 
     const state = animState.current;
-    state.pathT = 0;
-    state.night = 0.92;
-    state.treeLight = 0.08;
+    state.introT = 0;
+    state.driftTime = 0;
+    state.night = 0.16;
+    state.treeLight = 0.12;
     state.snowReveal = 0.0;
     state.heartForm = 0.0;
 
     onSceneChange?.(1);
     onRevealStageChange?.(0);
-    onDayNightSync?.(true);
+    onDayNightSync?.(false);
 
     const tl = gsap.timeline({ paused: true });
 
-    // Slow emotional choreography after clicking "Open My Gift"
-    // 1. Camera glides gently forward across the snowy blooms
+    // 1. Spiral-down descent into the intimate low eye-level meadow position (4.6s)
     tl.to(state, {
-      pathT: 1.0,
-      night: 1.0,
-      duration: 24.0,
-      ease: 'sine.inOut',
+      introT: SPIRAL_DURATION,
+      duration: SPIRAL_DURATION,
+      ease: 'none',
     }, 0);
 
-    // 2. Christmas tree lights illuminate progressively from bottom to star topper
+    // 2. Smooth golden dusk -> sunset -> starry winter midnight transition
+    tl.to(state, {
+      night: 1.0,
+      duration: 9.2,
+      ease: 'power1.inOut',
+      onComplete: () => onDayNightSync?.(true),
+    }, 0.2);
+
+    // 3. Tree lights illuminate progressively from base to star topper
     tl.to(state, {
       treeLight: 1.0,
       duration: 4.5,
       ease: 'power2.inOut',
-    }, 1.2);
+    }, 1.0);
 
-    // 3. Snow begins falling gently
+    // 4. Snow begins falling softly
     tl.to(state, {
       snowReveal: 1.0,
       duration: 3.2,
       ease: 'sine.out',
-    }, 1.8);
+    }, 1.5);
 
-    // 4. Giant Heart forms smoothly from golden & pink particles
+    // 5. Heart particles form & brighten in the night sky
     tl.to(state, {
       heartForm: 1.0,
-      duration: 5.2,
+      duration: 4.8,
       ease: 'power2.out',
       onStart: () => onSceneChange?.(2),
-    }, 3.8);
+    }, 3.4);
 
-    // 5. "Merry Christmas" fades in
-    tl.call(() => onRevealStageChange?.(1), null, 6.8);
-
-    // 6. "I LOVE YOU" & supporting message fade in underneath
+    // 6. Romantic typography reveals cleanly
+    tl.call(() => onRevealStageChange?.(1), null, 5.8);
     tl.call(() => {
       onSceneChange?.(3);
       onRevealStageChange?.(2);
-    }, null, 8.8);
+    }, null, 7.6);
 
     timelineRef.current = tl;
     if (giftOpenedRef.current && cinematicModeRef.current) {
@@ -155,7 +145,6 @@ export default function CameraRig({
     return () => tl.kill();
   }, [replaySignal]);
 
-  // Start GSAP timeline once visitor clicks "Open My Gift"
   useEffect(() => {
     const tl = timelineRef.current;
     if (!tl || !giftOpened) return;
@@ -175,7 +164,7 @@ export default function CameraRig({
     prevCinematicRef.current = cinematicMode;
   }, [giftOpened, cinematicMode, camera, tempDir]);
 
-  // Jump directly to Chapter I / II / III in Explore mode
+  // Jump directly to Chapter I / II / III
   useEffect(() => {
     if (!jumpToSceneSignal || !timelineRef.current) return;
     const { scene, nonce } = jumpToSceneSignal;
@@ -189,38 +178,39 @@ export default function CameraRig({
 
     const tl = timelineRef.current;
     if (scene === 1) {
-      tl.seek(2.5);
+      tl.seek(0.2);
       onSceneChange?.(1);
+      onDayNightSync?.(false);
     } else if (scene === 2) {
-      tl.seek(11.0);
+      tl.seek(4.8);
       onSceneChange?.(2);
       onRevealStageChange?.(2);
+      onDayNightSync?.(true);
     } else if (scene === 3) {
-      tl.seek(22.0);
+      tl.seek(9.5);
       onSceneChange?.(3);
       onRevealStageChange?.(2);
+      onDayNightSync?.(true);
     }
-    onDayNightSync?.(true);
 
     if (cinematicMode) {
       tl.play();
     } else {
-      posCurve.getPoint(animState.current.pathT, freePos.current);
-      lookCurve.getPoint(animState.current.pathT, tempLook);
-      tempDir.copy(tempLook).sub(freePos.current).normalize();
+      freePos.current.copy(landPos);
+      tempDir.copy(anchorTarget).sub(freePos.current).normalize();
       freeLook.current.yaw = Math.atan2(-tempDir.x, -tempDir.z);
       freeLook.current.pitch = Math.asin(THREE.MathUtils.clamp(tempDir.y, -0.8, 0.85));
     }
-  }, [jumpToSceneSignal, cinematicMode, onSceneChange, onRevealStageChange, onDayNightSync, posCurve, lookCurve, tempLook, tempDir]);
+  }, [jumpToSceneSignal, cinematicMode, onSceneChange, onRevealStageChange, onDayNightSync, landPos, anchorTarget, tempDir]);
 
-  // Manual Winter Dusk / Midnight Night toggle
+  // Manual Dusk / Midnight toggle
   useEffect(() => {
     if (manualNightTarget === null) return;
     if (manualTweenRef.current) {
       manualTweenRef.current.kill();
     }
     manualTweenRef.current = gsap.to(animState.current, {
-      night: manualNightTarget ? 1.0 : 0.0,
+      night: manualNightTarget ? 1.0 : 0.08,
       duration: 2.0,
       ease: 'power2.inOut',
     });
@@ -250,14 +240,14 @@ export default function CameraRig({
         );
         dragOffset.current.pitch = THREE.MathUtils.clamp(
           dragOffset.current.pitch - dy * sensitivity,
-          -0.38,
+          -0.35,
           0.48
         );
       } else {
         freeLook.current.yaw -= dx * sensitivity;
         freeLook.current.pitch = THREE.MathUtils.clamp(
           freeLook.current.pitch - dy * sensitivity,
-          -0.35,
+          -0.32,
           0.82
         );
       }
@@ -334,7 +324,7 @@ export default function CameraRig({
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
 
-    // Adaptive portrait FOV so mobile phones frame flowers, tree, moon, and heart comfortably
+    // Responsive portrait FOV so mobile phones frame the entire garden gracefully
     const aspect = size.width / Math.max(1, size.height);
     const portraitBlend = aspect < 1.0 ? Math.min(1, Math.max(0, (1.0 - aspect) / 0.54)) : 0;
     const targetFov = THREE.MathUtils.lerp(48, 66, portraitBlend);
@@ -365,13 +355,44 @@ export default function CameraRig({
         dragOffset.current.pitch = THREE.MathUtils.lerp(dragOffset.current.pitch, 0, dt * 1.4);
       }
 
-      posCurve.getPoint(animState.current.pathT, tempPos);
-      lookCurve.getPoint(animState.current.pathT, tempLook);
+      // Eased spiral-down intro: k = 1 - easeOutCubic(t / 4.6)
+      const u = THREE.MathUtils.clamp(animState.current.introT / SPIRAL_DURATION, 0, 1);
+      const eased = 1.0 - Math.pow(1.0 - u, 3.0);
+      const k = 1.0 - eased;
 
-      tempPos.x += parallaxSmoothed.current.x * 0.36;
-      tempPos.y += parallaxSmoothed.current.y * 0.14;
+      if (u >= 0.999 && giftOpened) {
+        animState.current.driftTime += dt;
+      }
+      const drift = animState.current.driftTime;
 
-      camera.position.lerp(tempPos, Math.min(1, dt * 5.5));
+      // Angular rotation around UP axis spiraling smoothly into low eye-level meadow position
+      const spiralAngle = k * 1.85;
+      const spiralRadius = k * 16.5;
+      const spiralHeight = k * 13.5;
+
+      // Gentle breathing drift/orbit once landed inside the flowers
+      const driftX = Math.sin(drift * 0.16) * 2.1;
+      const driftZ = Math.cos(drift * 0.13) * 1.6 - 1.6 * (1.0 - Math.cos(drift * 0.13));
+      const driftY = Math.sin(drift * 0.25) * 0.16;
+
+      tempPos.set(
+        landPos.x + Math.sin(spiralAngle) * spiralRadius + driftX + parallaxSmoothed.current.x * 0.34,
+        landPos.y + spiralHeight + driftY + parallaxSmoothed.current.y * 0.12,
+        landPos.z + Math.cos(spiralAngle) * spiralRadius * 0.65 + driftZ
+      );
+
+      // Keep cleanly above terrain at all times
+      const floorY = getTerrainHeight(tempPos.x, tempPos.z) + 0.72;
+      if (tempPos.y < floorY) tempPos.y = floorY;
+
+      camera.position.lerp(tempPos, Math.min(1, dt * 5.2));
+
+      // Look down across the meadow during spiral, tilting gracefully up toward heart & moon on landing
+      tempLook.set(
+        anchorTarget.x + Math.sin(drift * 0.11) * 1.2,
+        THREE.MathUtils.lerp(anchorTarget.y, 1.4, k * 0.72),
+        THREE.MathUtils.lerp(anchorTarget.z, -16.0, k * 0.45)
+      );
 
       tempDir.copy(tempLook).sub(camera.position).normalize();
       const baseYaw = Math.atan2(-tempDir.x, -tempDir.z);
@@ -380,7 +401,7 @@ export default function CameraRig({
       const finalYaw = baseYaw + dragOffset.current.yaw - parallaxSmoothed.current.x * 0.08;
       const finalPitch = THREE.MathUtils.clamp(
         basePitch + dragOffset.current.pitch + parallaxSmoothed.current.y * 0.05,
-        -0.45,
+        -0.75,
         0.85
       );
 
@@ -417,7 +438,7 @@ export default function CameraRig({
       freePos.current.x = THREE.MathUtils.clamp(freePos.current.x, -40, 40);
       freePos.current.z = THREE.MathUtils.clamp(freePos.current.z, -36, 32);
       const groundH = getTerrainHeight(freePos.current.x, freePos.current.z);
-      freePos.current.y = THREE.MathUtils.lerp(freePos.current.y, groundH + 1.65, dt * 4.5);
+      freePos.current.y = THREE.MathUtils.lerp(freePos.current.y, groundH + 1.15, dt * 4.5);
 
       camera.position.lerp(freePos.current, Math.min(1, dt * 6.0));
       camera.rotation.order = 'YXZ';

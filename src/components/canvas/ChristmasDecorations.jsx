@@ -4,57 +4,13 @@ import { useFrame } from '@react-three/fiber';
 import { getTerrainHeight, mulberry32 } from '../../utils/noise';
 
 /**
- * Creates a sculpted champagne-gold Christmas bell profile via LatheGeometry.
- */
-function createBellGeometry() {
-  const points = [
-    new THREE.Vector2(0.01, 0.14),
-    new THREE.Vector2(0.045, 0.13),
-    new THREE.Vector2(0.072, 0.08),
-    new THREE.Vector2(0.09, 0.02),
-    new THREE.Vector2(0.125, -0.04),
-    new THREE.Vector2(0.145, -0.065),
-    new THREE.Vector2(0.11, -0.065),
-    new THREE.Vector2(0.06, -0.04),
-  ];
-  return new THREE.LatheGeometry(points, 14);
-}
-
-/**
- * Creates a compact 5-pointed star ornament geometry.
- */
-function createSmallStarGeometry() {
-  const shape = new THREE.Shape();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? 0.13 : 0.058;
-    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  const geom = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.035,
-    bevelEnabled: true,
-    bevelThickness: 0.012,
-    bevelSize: 0.012,
-    bevelSegments: 1,
-  });
-  geom.center();
-  return geom;
-}
-
-/**
- * Subtle Christmas fairy lights between flowers, hanging bells, red ribbons,
- * golden stars, small gift boxes, and glowing ornaments.
+ * Warm Christmas fairy lights between flowers, delicate glowing fairy-light
+ * orb lanterns, scattered garden ornaments, and cozy foreground gift boxes.
  */
 export default function ChristmasDecorations({ qualityPreset }) {
   const fairyMatRef = useRef();
   const gardenOrnamentsRef = useRef();
-  const bellsRef = useRef();
-  const starsRef = useRef();
-  const ribbonsRef = useRef();
+  const auraRefs = useRef([]);
 
   // 1. Warm Christmas fairy light garlands weaving organically between foreground & mid flowers
   const fairyGeom = useMemo(() => {
@@ -134,30 +90,33 @@ export default function ChristmasDecorations({ qualityPreset }) {
             if (d > 0.5) discard;
             float core = exp(-d * d * 24.0);
             float halo = exp(-d * 4.5) * 0.48;
-            vec3 gold = vec3(0.91, 0.79, 0.54);
+            vec3 gold = vec3(1.0, 0.84, 0.52);
             vec3 warmWhite = vec3(1.0, 0.96, 0.88);
-            vec3 rose = vec3(0.85, 0.55, 0.67);
-            vec3 col = vTint > 0.78 ? rose : mix(gold, warmWhite, core);
-            gl_FragColor = vec4(col * 0.92, (core + halo) * vAlpha);
+            vec3 rose = vec3(0.95, 0.60, 0.74);
+            vec3 col = vTint > 0.80 ? rose : mix(gold, warmWhite, core);
+            gl_FragColor = vec4(col * 1.24, (core + halo) * vAlpha);
           }
         `,
       }),
     []
   );
 
-  // 2. Decorative garden shepherd posts + glowing baubles + bells + stars + ribbons
-  const posts = useMemo(
-    () => [
-      { x: -3.2, z: 12.2, rot: 0.4 },
-      { x: 3.4, z: 9.8, rot: -0.35 },
-      { x: -4.1, z: 2.5, rot: 0.25 },
-      { x: 3.9, z: -1.8, rot: -0.4 },
-      { x: -3.6, z: -9.5, rot: 0.5 },
-      { x: 3.7, z: -12.8, rot: -0.3 },
-    ].map((p) => ({
-      ...p,
-      y: getTerrainHeight(p.x, p.z),
-    })),
+  // 2. Delicate warm-glowing fairy-light orb lanterns nestled naturally among the flowers
+  const orbLanterns = useMemo(
+    () =>
+      [
+        { x: -3.2, z: 12.2, h: 0.92, tiltX: 0.05, tiltZ: -0.04, phase: 0.0 },
+        { x: 3.4, z: 9.8, h: 0.96, tiltX: -0.04, tiltZ: 0.06, phase: 1.1 },
+        { x: -2.95, z: 1.85, h: 0.84, tiltX: 0.04, tiltZ: -0.05, phase: 2.3 },
+        { x: 2.85, z: 0.85, h: 0.88, tiltX: -0.05, tiltZ: 0.03, phase: 3.2 },
+        { x: -4.1, z: -3.8, h: 0.98, tiltX: 0.03, tiltZ: 0.04, phase: 4.1 },
+        { x: 3.9, z: -2.4, h: 0.94, tiltX: -0.03, tiltZ: -0.05, phase: 5.0 },
+        { x: -3.6, z: -9.5, h: 1.02, tiltX: 0.04, tiltZ: -0.03, phase: 1.7 },
+        { x: 3.7, z: -12.8, h: 1.04, tiltX: -0.04, tiltZ: 0.04, phase: 2.9 },
+      ].map((p) => ({
+        ...p,
+        y: getTerrainHeight(p.x, p.z),
+      })),
     []
   );
 
@@ -174,11 +133,61 @@ export default function ChristmasDecorations({ qualityPreset }) {
     return items;
   }, []);
 
-  const bellGeometry = useMemo(() => createBellGeometry(), []);
-  const starGeometry = useMemo(() => createSmallStarGeometry(), []);
-  const bellDummy = useMemo(() => new THREE.Object3D(), []);
-  const postMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#3c2f3e', roughness: 0.6, metalness: 0.4 }),
+  // Shared materials for delicate orb lanterns
+  const stemMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#242029', roughness: 0.72, metalness: 0.32 }),
+    []
+  );
+  const collarMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#6b5334', roughness: 0.42, metalness: 0.65 }),
+    []
+  );
+  const orbMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#ffe8bd',
+        emissive: '#ffbe6b',
+        emissiveIntensity: 1.42,
+        roughness: 0.18,
+        metalness: 0.05,
+        toneMapped: false,
+      }),
+    []
+  );
+  const auraMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          varying vec2 vUv;
+          void main() {
+            vec2 p = (vUv - 0.5) * 2.0;
+            float d = length(p);
+            if (d > 1.0) discard;
+            float core = exp(-d * d * 12.0) * 0.75;
+            float halo = exp(-d * 3.8) * 0.34;
+            float pulse = 0.92 + 0.08 * sin(uTime * 1.9);
+            vec3 amber = vec3(1.0, 0.76, 0.42);
+            vec3 cream = vec3(1.0, 0.94, 0.78);
+            vec3 col = mix(amber, cream, exp(-d * d * 16.0));
+            float edge = smoothstep(1.0, 0.15, d);
+            gl_FragColor = vec4(col * (core + halo) * pulse * edge * 1.15, clamp((core + halo) * edge, 0.0, 1.0));
+          }
+        `,
+      }),
     []
   );
 
@@ -205,70 +214,35 @@ export default function ChristmasDecorations({ qualityPreset }) {
         gardenOrnamentsRef.current.instanceColor.needsUpdate = true;
       }
     }
-
-    // Populate hanging bells, golden stars & red ribbons on posts
-    posts.forEach((p, i) => {
-      if (bellsRef.current) {
-        dummy.position.set(p.x + Math.cos(p.rot) * 0.24, p.y + 1.18, p.z + Math.sin(p.rot) * 0.24);
-        dummy.rotation.set(0.06, p.rot, 0.08);
-        dummy.scale.setScalar(1.0);
-        dummy.updateMatrix();
-        bellsRef.current.setMatrixAt(i, dummy.matrix);
-      }
-      if (starsRef.current) {
-        dummy.position.set(p.x, p.y + 1.48, p.z);
-        dummy.rotation.set(0, p.rot, 0);
-        dummy.scale.setScalar(1.05);
-        dummy.updateMatrix();
-        starsRef.current.setMatrixAt(i, dummy.matrix);
-      }
-      if (ribbonsRef.current) {
-        dummy.position.set(p.x + Math.cos(p.rot) * 0.16, p.y + 1.32, p.z + Math.sin(p.rot) * 0.16);
-        dummy.rotation.set(0.25, p.rot + Math.PI * 0.5, 0.15);
-        dummy.scale.setScalar(1.0);
-        dummy.updateMatrix();
-        ribbonsRef.current.setMatrixAt(i, dummy.matrix);
-      }
-    });
-    if (bellsRef.current) bellsRef.current.instanceMatrix.needsUpdate = true;
-    if (starsRef.current) starsRef.current.instanceMatrix.needsUpdate = true;
-    if (ribbonsRef.current) ribbonsRef.current.instanceMatrix.needsUpdate = true;
-  }, [ornamentCoords, posts]);
+  }, [ornamentCoords]);
 
   useEffect(() => {
     return () => {
       fairyGeom.dispose();
       fairyMat.dispose();
-      bellGeometry.dispose();
-      starGeometry.dispose();
-      postMat.dispose();
+      stemMat.dispose();
+      collarMat.dispose();
+      orbMat.dispose();
+      auraMat.dispose();
     };
-  }, [fairyGeom, fairyMat, bellGeometry, starGeometry, postMat]);
+  }, [fairyGeom, fairyMat, stemMat, collarMat, orbMat, auraMat]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     const t = clock.elapsedTime;
     if (fairyMatRef.current) {
       fairyMatRef.current.uniforms.uTime.value = t;
     }
-
-    // Gentle breeze sway on hanging bells (skip per-frame matrix uploads on mobile low tier)
-    if (bellsRef.current && qualityPreset.tier !== 'low') {
-      posts.forEach((p, i) => {
-        bellDummy.position.set(p.x + Math.cos(p.rot) * 0.24, p.y + 1.18, p.z + Math.sin(p.rot) * 0.24);
-        bellDummy.rotation.set(
-          Math.sin(t * 1.4 + i) * 0.08,
-          p.rot,
-          Math.cos(t * 1.2 + i) * 0.1
-        );
-        bellDummy.scale.setScalar(1.0);
-        bellDummy.updateMatrix();
-        bellsRef.current.setMatrixAt(i, bellDummy.matrix);
-      });
-      bellsRef.current.instanceMatrix.needsUpdate = true;
+    auraMat.uniforms.uTime.value = t;
+    // Billboard soft bloom aura planes toward active camera
+    for (let i = 0; i < auraRefs.current.length; i++) {
+      const mesh = auraRefs.current[i];
+      if (mesh) {
+        mesh.quaternion.copy(camera.quaternion);
+      }
     }
   });
 
-  // Cozy foreground small gift accent beside a front-right lantern post
+  // Cozy foreground small gift accent nestled beside a front-right orb lantern
   const frontGiftPos = useMemo(
     () => [3.55, getTerrainHeight(3.55, 9.5), 9.5],
     []
@@ -292,52 +266,35 @@ export default function ChristmasDecorations({ qualityPreset }) {
         />
       </instancedMesh>
 
-      {/* Slender Pine-Bronze Posts */}
-      {posts.map((p, idx) => (
-        <group key={idx} position={[p.x, p.y, p.z]} rotation={[0, p.rot, 0]}>
-          <mesh position={[0, 0.72, 0]} material={postMat}>
-            <cylinderGeometry args={[0.02, 0.026, 1.44, 6]} />
+      {/* Delicate Warm-Glowing Fairy-Light Orb Lanterns */}
+      {orbLanterns.map((p, idx) => (
+        <group key={idx} position={[p.x, p.y, p.z]} rotation={[p.tiltX, 0, p.tiltZ]}>
+          {/* Slender dark tapered stem */}
+          <mesh position={[0, p.h * 0.5, 0]} material={stemMat}>
+            <cylinderGeometry args={[0.008, 0.015, p.h, 6]} />
           </mesh>
-          <mesh position={[0.12, 1.36, 0]} rotation={[0, 0, -Math.PI * 0.35]} material={postMat}>
-            <cylinderGeometry args={[0.012, 0.015, 0.32, 6]} />
+          {/* Subtle antique brass socket collar */}
+          <mesh position={[0, p.h - 0.015, 0]} material={collarMat}>
+            <cylinderGeometry args={[0.028, 0.018, 0.036, 8]} />
+          </mesh>
+          {/* Warm-amber glowing glass orb */}
+          <mesh position={[0, p.h + 0.055, 0]} material={orbMat}>
+            <sphereGeometry args={[0.068, 12, 12]} />
+          </mesh>
+          {/* Soft additive bloom aura sprite */}
+          <mesh
+            ref={(el) => {
+              auraRefs.current[idx] = el;
+            }}
+            position={[0, p.h + 0.055, 0]}
+            material={auraMat}
+          >
+            <planeGeometry args={[0.88, 0.88]} />
           </mesh>
         </group>
       ))}
 
-      {/* Hanging Golden Christmas Bells */}
-      <instancedMesh ref={bellsRef} args={[bellGeometry, undefined, posts.length]}>
-        <meshStandardMaterial
-          color="#E8C98A"
-          emissive="#E8C98A"
-          emissiveIntensity={0.48}
-          roughness={0.24}
-          metalness={0.78}
-        />
-      </instancedMesh>
-
-      {/* Golden Stars crowning posts */}
-      <instancedMesh ref={starsRef} args={[starGeometry, undefined, posts.length]}>
-        <meshStandardMaterial
-          color="#E8C98A"
-          emissive="#E8C98A"
-          emissiveIntensity={0.65}
-          roughness={0.25}
-          metalness={0.65}
-        />
-      </instancedMesh>
-
-      {/* Red Ribbons accenting posts */}
-      <instancedMesh ref={ribbonsRef} args={[undefined, undefined, posts.length]}>
-        <torusKnotGeometry args={[0.068, 0.018, 14, 5, 2, 3]} />
-        <meshStandardMaterial
-          color="#A82E43"
-          emissive="#A82E43"
-          emissiveIntensity={0.22}
-          roughness={0.35}
-        />
-      </instancedMesh>
-
-      {/* Tasteful Small Gift Boxes nestled near foreground lantern post */}
+      {/* Tasteful Small Gift Boxes nestled near foreground lantern */}
       <group position={frontGiftPos} rotation={[0, -0.32, 0]}>
         <mesh position={[0, 0.14, 0]}>
           <boxGeometry args={[0.34, 0.28, 0.34]} />

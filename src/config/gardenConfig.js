@@ -85,13 +85,13 @@ export const GARDEN_CONFIG = {
       fogColor: '#3B2344',
       fogDensity: 0.0135,
     },
-    // Midnight Navy & Deep Violet Christmas Night
+    // Deep Midnight Indigo, Dark Plum & Velvety Violet Christmas Night
     night: {
-      zenith: '#101024',
-      midSky: '#17152B',
-      horizon: '#302342',
-      fogColor: '#1E1734',
-      fogDensity: 0.013,
+      zenith: '#07081a',
+      midSky: '#110d24',
+      horizon: '#1a102e',
+      fogColor: '#1a102e',
+      fogDensity: 0.0138,
     },
   },
 };

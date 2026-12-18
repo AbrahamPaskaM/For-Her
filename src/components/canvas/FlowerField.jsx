@@ -75,6 +75,39 @@ const FlowerField = forwardRef(function FlowerField(
       });
     }
 
+    // Dedicated midground anchors filling the sparse center-left patch between foreground bed and distant hills
+    const midLeftDrifts = [
+      { x: -3.2, z: -8.5, r: 3.1 },
+      { x: -7.4, z: -12.5, r: 3.4 },
+      { x: -1.6, z: -15.5, r: 3.2 },
+      { x: -8.8, z: -19.0, r: 3.0 },
+      { x: 1.4, z: -12.0, r: 2.9 },
+      { x: -1.2, z: -22.0, r: 2.8 },
+    ];
+
+    // Hero foreground framing anchors positioned cleanly along lower-left & bottom-center viewport edges
+    // (camera lands at [0, y+0.9, 6.2] looking toward [-0.35, 5.4, -36.0])
+    const heroForegroundAnchors = [
+      // Lower-left lush framing cluster
+      { x: -1.62, z: 3.15, s: 1.24 },
+      { x: -1.28, z: 3.55, s: 1.18 },
+      { x: -2.05, z: 2.45, s: 1.28 },
+      { x: -1.12, z: 2.75, s: 1.14 },
+      { x: -2.55, z: 1.85, s: 1.26 },
+      { x: -1.82, z: 1.45, s: 1.20 },
+      { x: -3.15, z: 1.15, s: 1.22 },
+      { x: -1.45, z: 0.65, s: 1.16 },
+      // Bottom-center lush framing blooms (kept low enough to never block center view)
+      { x: -0.58, z: 2.95, s: 1.16 },
+      { x: -0.18, z: 3.22, s: 1.14 },
+      { x: 0.24, z: 3.08, s: 1.12 },
+      { x: -0.78, z: 1.95, s: 1.20 },
+      { x: 0.08, z: 2.15, s: 1.15 },
+      { x: -0.42, z: 1.05, s: 1.18 },
+      { x: 0.62, z: 2.65, s: 1.14 },
+      { x: -2.28, z: 3.02, s: 1.22 },
+    ];
+
     return SPECIES_LIST.map((sp, sIdx) => {
       const count = qualityPreset.flowers[sp.key];
       const geometry = sp.build();
@@ -92,10 +125,26 @@ const FlowerField = forwardRef(function FlowerField(
         const isForeground = i < count * fgRatio;
         let x;
         let z;
+        let heroScale = 0;
 
-        if (isForeground) {
-          // 65% clustered inside lush floral drifts, 35% continuous foreground meadow fill
-          if (rng() < 0.65) {
+        // First 3-4 instances of each species form balanced hero foreground blooms on lower-left & bottom-center
+        const heroPerSpecies = sIdx < 1 ? 4 : 3;
+        if (i < heroPerSpecies && i < count) {
+          const hIdx = (sIdx * 3 + i) % heroForegroundAnchors.length;
+          const anchor = heroForegroundAnchors[hIdx];
+          x = anchor.x + (rng() - 0.5) * 0.28;
+          z = anchor.z + (rng() - 0.5) * 0.28;
+          heroScale = anchor.s;
+        } else if (isForeground) {
+          const pick = rng();
+          if (pick < 0.22) {
+            // Fill the center-left midground transition zone near the Christmas tree
+            const drift = midLeftDrifts[(i + sIdx) % midLeftDrifts.length];
+            const ang = rng() * Math.PI * 2;
+            const rad = Math.sqrt(rng()) * drift.r;
+            x = drift.x + Math.cos(ang) * rad;
+            z = drift.z + Math.sin(ang) * rad;
+          } else if (pick < 0.72) {
             const drift = drifts[(i + sIdx * 3) % 18];
             const ang = rng() * Math.PI * 2;
             const rad = Math.sqrt(rng()) * drift.r;
@@ -105,12 +154,19 @@ const FlowerField = forwardRef(function FlowerField(
             x = (rng() - 0.5) * (qualityPreset.tier === 'low' ? 24 : 32);
             z = -22 + rng() * 45;
           }
-          // Keep narrow center camera promenade gently clear so no oversized stems clip lens
-          if (Math.abs(x) < 1.0 && z > -4 && z < 23) {
-            x += (x >= 0 ? 1 : -1) * (1.0 + rng() * 0.55);
+          // Keep narrow camera lens corridor clear only directly in front of lens
+          if (Math.abs(x) < 0.85 && z > 3.6 && z < 23) {
+            x += (x >= 0 ? 1 : -1) * (0.95 + rng() * 0.55);
           }
         } else {
-          if (rng() < 0.6) {
+          const pick = rng();
+          if (pick < 0.20) {
+            const drift = midLeftDrifts[(i + sIdx * 2) % midLeftDrifts.length];
+            const ang = rng() * Math.PI * 2;
+            const rad = Math.sqrt(rng()) * drift.r * 1.35;
+            x = drift.x + Math.cos(ang) * rad;
+            z = drift.z + Math.sin(ang) * rad;
+          } else if (pick < 0.68) {
             const drift = drifts[18 + ((i + sIdx * 2) % 10)];
             const ang = rng() * Math.PI * 2;
             const rad = Math.sqrt(rng()) * drift.r;
@@ -145,8 +201,10 @@ const FlowerField = forwardRef(function FlowerField(
         tiltQuat.setFromUnitVectors(up, slopeNormal);
         yawQuat.setFromAxisAngle(up, rng() * Math.PI * 2);
 
-        // Harmonious natural scales so flowers never tower unnaturally or block the camera
-        const scale = (0.74 + rng() * 0.34) * (isForeground ? 1.0 : 1.06);
+        // Harmonious natural scales, with slightly larger hero blooms framing lower-left & bottom-center
+        const scale = heroScale > 0
+          ? heroScale
+          : (0.74 + rng() * 0.34) * (isForeground ? 1.0 : 1.06);
         dummy.position.set(x, y - 0.015, z);
         dummy.quaternion.copy(tiltQuat).multiply(yawQuat);
         dummy.rotateX((rng() - 0.5) * 0.16);
@@ -163,7 +221,7 @@ const FlowerField = forwardRef(function FlowerField(
 
         seeds[i * 3] = rng() * Math.PI * 2; // wind phase
         seeds[i * 3 + 1] = 0.78 + rng() * 0.45; // wind stiffness
-        seeds[i * 3 + 2] = rng();
+        seeds[i * 3 + 2] = heroScale > 0 ? rng() * 0.32 : rng(); // hero blooms ignite softly early & glow warmly
 
         blooms[i] = 0;
 

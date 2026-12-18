@@ -36,6 +36,11 @@ const FlowerField = forwardRef(function FlowerField(
   const matRef = useRef();
   const meshRefs = useRef([]);
   const activeBloomsRef = useRef([]); // { speciesIdx, instanceId, elapsed, duration }
+  const tapStartRef = useRef({ x: 0, y: 0, t: 0 });
+  const isTouchDevice = useMemo(
+    () => typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false),
+    []
+  );
   const [hovered, setHovered] = useState(false);
 
   useEffect(() => {
@@ -85,27 +90,41 @@ const FlowerField = forwardRef(function FlowerField(
       { x: -1.2, z: -22.0, r: 2.8 },
     ];
 
-    // Hero foreground framing anchors positioned cleanly along lower-left & bottom-center viewport edges
-    // (camera lands at [0, y+0.9, 6.2] looking toward [-0.35, 5.4, -36.0])
+    // Hero foreground framing anchors positioned across lower-left, lower-right & near portrait mobile zone
+    // (camera lands at [0, y+1.1, 9.8] on portrait mobile, [0, y+0.9, 6.2] on desktop)
     const heroForegroundAnchors = [
-      // Lower-left lush framing cluster
-      { x: -1.62, z: 3.15, s: 1.24 },
-      { x: -1.28, z: 3.55, s: 1.18 },
-      { x: -2.05, z: 2.45, s: 1.28 },
-      { x: -1.12, z: 2.75, s: 1.14 },
-      { x: -2.55, z: 1.85, s: 1.26 },
-      { x: -1.82, z: 1.45, s: 1.20 },
-      { x: -3.15, z: 1.15, s: 1.22 },
-      { x: -1.45, z: 0.65, s: 1.16 },
-      // Bottom-center lush framing blooms (kept low enough to never block center view)
-      { x: -0.58, z: 2.95, s: 1.16 },
-      { x: -0.18, z: 3.22, s: 1.14 },
-      { x: 0.24, z: 3.08, s: 1.12 },
-      { x: -0.78, z: 1.95, s: 1.20 },
-      { x: 0.08, z: 2.15, s: 1.15 },
-      { x: -0.42, z: 1.05, s: 1.18 },
-      { x: 0.62, z: 2.65, s: 1.14 },
-      { x: -2.28, z: 3.02, s: 1.22 },
+      // Desktop lower-left & bottom-center framing (z: 0.6..3.6)
+      { x: -1.62, z: 3.15, sXZ: 1.24, sY: 0.92 },
+      { x: -1.28, z: 3.55, sXZ: 1.18, sY: 0.86 },
+      { x: -2.05, z: 2.45, sXZ: 1.28, sY: 0.96 },
+      { x: -0.58, z: 2.95, sXZ: 1.18, sY: 0.88 },
+      { x: 0.24, z: 3.08, sXZ: 1.14, sY: 0.84 },
+      { x: -0.78, z: 1.95, sXZ: 1.22, sY: 0.94 },
+      { x: 1.15, z: 3.12, sXZ: 1.20, sY: 0.90 },
+      { x: -1.82, z: 1.45, sXZ: 1.22, sY: 0.94 },
+      // Portrait mobile near-camera shorter fuller blooms filling the lower 30% above the bottom HUD
+      { x: -0.82, z: 7.55, sXZ: 1.24, sY: 0.64 },
+      { x: -0.26, z: 7.38, sXZ: 1.20, sY: 0.60 },
+      { x: 0.38, z: 7.48, sXZ: 1.22, sY: 0.64 },
+      { x: -1.18, z: 6.45, sXZ: 1.28, sY: 0.72 },
+      { x: -0.45, z: 6.62, sXZ: 1.18, sY: 0.68 },
+      { x: 0.16, z: 6.38, sXZ: 1.22, sY: 0.66 },
+      { x: 0.86, z: 6.52, sXZ: 1.26, sY: 0.72 },
+      { x: -1.35, z: 5.18, sXZ: 1.24, sY: 0.78 },
+      { x: -0.52, z: 5.32, sXZ: 1.20, sY: 0.74 },
+      { x: 0.28, z: 5.12, sXZ: 1.18, sY: 0.76 },
+      { x: 1.05, z: 5.26, sXZ: 1.26, sY: 0.80 },
+      { x: 0.68, z: 4.18, sXZ: 1.20, sY: 0.82 },
+    ];
+
+    // Near-zone foreground flower clusters for redistributing existing instances close to the camera
+    const nearCameraDrifts = [
+      { x: -0.95, z: 7.05, r: 1.35 },
+      { x: 0.55, z: 7.15, r: 1.35 },
+      { x: -0.15, z: 6.15, r: 1.55 },
+      { x: -1.55, z: 5.45, r: 1.65 },
+      { x: 1.25, z: 5.55, r: 1.65 },
+      { x: -0.35, z: 4.45, r: 1.85 },
     ];
 
     return SPECIES_LIST.map((sp, sIdx) => {
@@ -125,26 +144,38 @@ const FlowerField = forwardRef(function FlowerField(
         const isForeground = i < count * fgRatio;
         let x;
         let z;
-        let heroScale = 0;
+        let heroScaleXZ = 0;
+        let heroScaleY = 0;
+        let isNearZone = false;
 
-        // First 3-4 instances of each species form balanced hero foreground blooms on lower-left & bottom-center
-        const heroPerSpecies = sIdx < 1 ? 4 : 3;
+        // First 4 instances of each species form balanced hero foreground blooms (including mobile near zone)
+        const heroPerSpecies = 4;
         if (i < heroPerSpecies && i < count) {
-          const hIdx = (sIdx * 3 + i) % heroForegroundAnchors.length;
+          const hIdx = (sIdx * heroPerSpecies + i) % heroForegroundAnchors.length;
           const anchor = heroForegroundAnchors[hIdx];
-          x = anchor.x + (rng() - 0.5) * 0.28;
-          z = anchor.z + (rng() - 0.5) * 0.28;
-          heroScale = anchor.s;
+          x = anchor.x + (rng() - 0.5) * 0.24;
+          z = anchor.z + (rng() - 0.5) * 0.24;
+          heroScaleXZ = anchor.sXZ;
+          heroScaleY = anchor.sY;
+          isNearZone = z > 4.2;
         } else if (isForeground) {
           const pick = rng();
-          if (pick < 0.22) {
+          if (pick < 0.24) {
+            // Redistribute a generous share into the near-camera mobile zone so bottom ~30% is lush with petals
+            const drift = nearCameraDrifts[(i + sIdx) % nearCameraDrifts.length];
+            const ang = rng() * Math.PI * 2;
+            const rad = Math.sqrt(rng()) * drift.r;
+            x = drift.x + Math.cos(ang) * rad;
+            z = drift.z + Math.sin(ang) * rad;
+            isNearZone = true;
+          } else if (pick < 0.44) {
             // Fill the center-left midground transition zone near the Christmas tree
             const drift = midLeftDrifts[(i + sIdx) % midLeftDrifts.length];
             const ang = rng() * Math.PI * 2;
             const rad = Math.sqrt(rng()) * drift.r;
             x = drift.x + Math.cos(ang) * rad;
             z = drift.z + Math.sin(ang) * rad;
-          } else if (pick < 0.72) {
+          } else if (pick < 0.78) {
             const drift = drifts[(i + sIdx * 3) % 18];
             const ang = rng() * Math.PI * 2;
             const rad = Math.sqrt(rng()) * drift.r;
@@ -154,9 +185,9 @@ const FlowerField = forwardRef(function FlowerField(
             x = (rng() - 0.5) * (qualityPreset.tier === 'low' ? 24 : 32);
             z = -22 + rng() * 45;
           }
-          // Keep narrow camera lens corridor clear only directly in front of lens
-          if (Math.abs(x) < 0.85 && z > 3.6 && z < 23) {
-            x += (x >= 0 ? 1 : -1) * (0.95 + rng() * 0.55);
+          // Keep tiny camera lens pocket directly around desktop camera clear without hollowing mobile near bed
+          if (Math.abs(x) < 0.55 && z > 8.6 && z < 11.2) {
+            x += (x >= 0 ? 1 : -1) * (0.65 + rng() * 0.4);
           }
         } else {
           const pick = rng();
@@ -201,27 +232,37 @@ const FlowerField = forwardRef(function FlowerField(
         tiltQuat.setFromUnitVectors(up, slopeNormal);
         yawQuat.setFromAxisAngle(up, rng() * Math.PI * 2);
 
-        // Harmonious natural scales, with slightly larger hero blooms framing lower-left & bottom-center
-        const scale = heroScale > 0
-          ? heroScale
-          : (0.74 + rng() * 0.34) * (isForeground ? 1.0 : 1.06);
-        dummy.position.set(x, y - 0.015, z);
+        // Varied stem heights & fuller bloom widths so near-camera flowers frame petals naturally without bare stems
+        let scaleXZ;
+        let scaleY;
+        if (heroScaleXZ > 0) {
+          scaleXZ = heroScaleXZ;
+          scaleY = heroScaleY;
+        } else if (isNearZone) {
+          scaleXZ = 0.96 + rng() * 0.30;
+          scaleY = 0.60 + rng() * 0.28;
+        } else {
+          const uniform = (0.74 + rng() * 0.34) * (isForeground ? 1.0 : 1.06);
+          scaleXZ = uniform;
+          scaleY = uniform;
+        }
+        dummy.position.set(x, y - (isNearZone ? 0.035 : 0.015), z);
         dummy.quaternion.copy(tiltQuat).multiply(yawQuat);
-        dummy.rotateX((rng() - 0.5) * 0.16);
-        dummy.rotateZ((rng() - 0.5) * 0.16);
-        dummy.scale.setScalar(scale);
+        dummy.rotateX((rng() - 0.5) * (isNearZone ? 0.24 : 0.16));
+        dummy.rotateZ((rng() - 0.5) * (isNearZone ? 0.24 : 0.16));
+        dummy.scale.set(scaleXZ, scaleY, scaleXZ);
         dummy.updateMatrix();
         dummy.matrix.toArray(matrices, i * 16);
 
         const baseCol = palette[Math.floor(rng() * palette.length)];
-        const tintShift = 0.9 + rng() * 0.22;
+        const tintShift = 0.9 + rng() * 0.20;
         colors[i * 3] = Math.min(1, baseCol.r * tintShift);
         colors[i * 3 + 1] = Math.min(1, baseCol.g * tintShift);
         colors[i * 3 + 2] = Math.min(1, baseCol.b * tintShift);
 
         seeds[i * 3] = rng() * Math.PI * 2; // wind phase
         seeds[i * 3 + 1] = 0.78 + rng() * 0.45; // wind stiffness
-        seeds[i * 3 + 2] = heroScale > 0 ? rng() * 0.32 : rng(); // hero blooms ignite softly early & glow warmly
+        seeds[i * 3 + 2] = (heroScaleXZ > 0 || isNearZone) ? rng() * 0.34 : rng();
 
         blooms[i] = 0;
 
@@ -229,7 +270,7 @@ const FlowerField = forwardRef(function FlowerField(
           x,
           y,
           z,
-          headY: y + sp.headHeight * scale,
+          headY: y + sp.headHeight * scaleY,
           hex: `#${baseCol.getHexString()}`,
         });
       }
@@ -307,7 +348,8 @@ const FlowerField = forwardRef(function FlowerField(
     ref,
     () => ({
       triggerNearestFlowerAt(point) {
-        let bestDistSq = 1.15 * 1.15;
+        const radius = isTouchDevice ? 1.55 : 1.15;
+        let bestDistSq = radius * radius;
         let bestMatch = null;
 
         for (let sIdx = 0; sIdx < speciesData.length; sIdx++) {
@@ -330,7 +372,7 @@ const FlowerField = forwardRef(function FlowerField(
         return false;
       },
     }),
-    [speciesData]
+    [speciesData, isTouchDevice]
   );
 
   useFrame(({ clock }, delta) => {
@@ -393,6 +435,9 @@ const FlowerField = forwardRef(function FlowerField(
           }}
           args={[sp.geometry, material, sp.count]}
           frustumCulled={false}
+          onPointerDown={(e) => {
+            tapStartRef.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+          }}
           onPointerOver={(e) => {
             e.stopPropagation();
             setHovered(true);
@@ -408,7 +453,11 @@ const FlowerField = forwardRef(function FlowerField(
           }}
           onClick={(e) => {
             e.stopPropagation();
-            if (e.delta > 6) return;
+            const dx = e.clientX - tapStartRef.current.x;
+            const dy = e.clientY - tapStartRef.current.y;
+            const elapsed = performance.now() - tapStartRef.current.t;
+            // Strict tap-vs-drag check (< 10px travel and < 300ms) so swiping never blooms flowers
+            if (Math.hypot(dx, dy) >= 10 || elapsed >= 300 || e.delta >= 10) return;
             triggerBloomInstance(sIdx, e.instanceId, true);
           }}
         >

@@ -94,7 +94,7 @@ export default function ChristmasDecorations({ qualityPreset }) {
             vec3 warmWhite = vec3(1.0, 0.96, 0.88);
             vec3 rose = vec3(0.95, 0.60, 0.74);
             vec3 col = vTint > 0.80 ? rose : mix(gold, warmWhite, core);
-            gl_FragColor = vec4(col * 1.24, (core + halo) * vAlpha);
+            gl_FragColor = vec4(col * 0.92, (core + halo) * vAlpha);
           }
         `,
       }),
@@ -147,7 +147,7 @@ export default function ChristmasDecorations({ qualityPreset }) {
       new THREE.MeshStandardMaterial({
         color: '#ffe8bd',
         emissive: '#ffbe6b',
-        emissiveIntensity: 1.42,
+        emissiveIntensity: 1.08,
         roughness: 0.18,
         metalness: 0.05,
         toneMapped: false,

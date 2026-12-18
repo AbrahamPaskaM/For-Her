@@ -177,7 +177,7 @@ export function createFlowerMaterial({
 
         float sss = pow(clamp(dot(V, -L), 0.0, 1.0), 2.8) * 0.62 + pow(1.0 - abs(dot(N, V)), 2.2) * 0.22;
         vec3 H = normalize(L + V);
-        float spec = pow(max(dot(N, H), 0.0), 22.0) * 0.22;
+        float spec = pow(max(dot(N, H), 0.0), 22.0) * 0.14;
 
         vec3 baseAlbedo;
         float translucency = 0.0;
@@ -220,7 +220,10 @@ export function createFlowerMaterial({
           float rimGlow = smoothstep(0.62, 1.0, v) * (0.28 + fresnel * 0.55);
           float perFlowerVar = 0.78 + 0.42 * fract(sin(vSeed * 19.7 + vSnowTrait * 41.3) * 43758.5453);
 
-          // Romantic inner-petal luminescence radiating from flower cores & edges
+          // Soft pearlescent attenuation so white daisies/cosmos keep crisp petals without glare hotspots
+          float isNearWhite = smoothstep(0.58, 0.90, min(vColor.r, min(vColor.g, vColor.b)));
+          float pearlAtten = mix(1.0, 0.28, isNearWhite);
+          baseAlbedo *= mix(1.0, 0.74, isNearWhite);
           vec3 roseLum = vec3(0.98, 0.48, 0.66);
           vec3 coralLum = vec3(1.0, 0.62, 0.54);
           vec3 goldLum = vec3(1.0, 0.86, 0.54);
@@ -230,9 +233,9 @@ export function createFlowerMaterial({
             : (vSnowTrait < 0.7 ? mix(coralLum, goldLum, (vSnowTrait - 0.35) / 0.35) : mix(goldLum, pearlLum, (vSnowTrait - 0.7) / 0.3));
           vec3 petalGlowCol = mix(vColor * 1.18, innerTone, 0.48);
 
-          // Subtle breathing inner glow pushing key centers slightly > 1.0 for soft UnrealBloomPass halation
+          // Subtle breathing inner glow — white flowers glow softly like pearls with clear petal edges
           float breathe = 0.92 + 0.08 * sin(uTime * 1.35 + vSeed * 2.0);
-          emissive += petalGlowCol * ignite * perFlowerVar * breathe * (coreGlow * 0.58 + rimGlow * 0.32 + 0.14) * (0.72 + 0.28 * uParticlesGlow);
+          emissive += petalGlowCol * ignite * perFlowerVar * breathe * pearlAtten * (coreGlow * 0.42 + rimGlow * 0.22 + 0.08) * (0.72 + 0.28 * uParticlesGlow);
         } else {
           float domeGrad = smoothstep(0.4, 1.0, vPetalData.y);
           float grain = 0.92 + 0.08 * sin(vPetalData.z * 24.0 + vPetalData.y * 30.0);

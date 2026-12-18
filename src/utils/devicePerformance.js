@@ -55,6 +55,7 @@ export const QUALITY_PRESETS = {
     treeLightsCount: 180,
     treeBoughsCount: 260,
     heartNodes: 340,
+    skyFireflyCount: 4200,
     burstCount: 520,
     postprocessing: 'full',
   },
@@ -80,33 +81,35 @@ export const QUALITY_PRESETS = {
     treeLightsCount: 140,
     treeBoughsCount: 210,
     heartNodes: 260,
+    skyFireflyCount: 3200,
     burstCount: 380,
     postprocessing: 'bloom',
   },
   low: {
     tier: 'low',
     label: 'Mobile / Eco',
-    dpr: [1, 1],
-    terrainSegments: 64,
+    dpr: [1, 1.5],
+    terrainSegments: 56,
     skyHighQuality: false,
     flowers: {
-      rose: 230,
-      tulip: 240,
-      cosmos: 250,
-      daisy: 250,
-      lavender: 150,
+      rose: 210,
+      tulip: 220,
+      cosmos: 220,
+      daisy: 220,
+      lavender: 135,
     },
-    grassCount: 4600,
-    starCount: 950,
-    snowCount: 540,
-    fireflyCount: 45,
-    pollenCount: 45,
-    fairyLightsCount: 72,
+    grassCount: 3800,
+    starCount: 900,
+    snowCount: 480,
+    fireflyCount: 40,
+    pollenCount: 40,
+    fairyLightsCount: 68,
     treeLightsCount: 85,
-    treeBoughsCount: 140,
+    treeBoughsCount: 135,
     heartNodes: 190,
-    burstCount: 240,
-    postprocessing: 'none',
+    skyFireflyCount: 1800,
+    burstCount: 220,
+    postprocessing: 'bloom-half',
   },
 };
 
@@ -116,6 +119,7 @@ export function detectQualityTier(webglInfo) {
   const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
   const minDim = Math.min(window.innerWidth, window.innerHeight);
   const isMobileViewport = minDim < 768 || window.innerWidth < 768;
+  const isHighDprNarrow = window.innerWidth < 900 && (window.devicePixelRatio || 1) >= 2;
   const cores = navigator.hardwareConcurrency || 4;
   const memory = navigator.deviceMemory || 8;
   const renderer = (webglInfo?.renderer || '').toLowerCase();
@@ -123,7 +127,7 @@ export function detectQualityTier(webglInfo) {
   const isSoftwareOrLowGPU =
     /swiftshader|llvmpipe|software|mali-4|adreno \(tm\) 5|intel\(r\) hd graphics 4/i.test(renderer);
 
-  if (isMobileViewport || isCoarsePointer || isSoftwareOrLowGPU || memory <= 2 || cores <= 2) {
+  if (isMobileViewport || isCoarsePointer || isHighDprNarrow || isSoftwareOrLowGPU || memory <= 2 || cores <= 2) {
     return 'low';
   }
 

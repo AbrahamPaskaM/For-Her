@@ -11,17 +11,24 @@
   body,
   #root {
     width: 100%;
-    height: 100%;
+    height: 100vh;
     height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
     overscroll-behavior: none;
-    background-color: #17152B;
+    overscroll-behavior-y: none;
+    background-color: #0d0a1f;
     font-family: var(--font-sans-ui);
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  canvas {
+    touch-action: none;
+    overscroll-behavior: none;
+    display: block;
   }
 }
 

@@ -8,7 +8,7 @@ import {
 import { audioEngine } from './utils/audioEngine';
 import LoadingScreen from './components/ui/LoadingScreen';
 import OpeningVeil from './components/ui/OpeningVeil';
-import CinematicOverlay from './components/ui/CinematicOverlay';
+import CinematicOverlay, { HeartWhisperPill } from './components/ui/CinematicOverlay';
 import ControlDock from './components/ui/ControlDock';
 import InteractionHint from './components/ui/InteractionHint';
 import WebGLFallback from './components/ui/WebGLFallback';
@@ -62,11 +62,13 @@ export default function App() {
     };
   }, []);
 
-  const handleOpenGift = useCallback(async () => {
+  const handleOpenGift = useCallback(() => {
+    // Synchronously unlock Web Audio API inside the user gesture handler (iOS Safari requirement)
+    audioEngine.unlock();
     setGiftOpened(true);
     setCinematicMode(true);
     setSoundEnabled(true);
-    await audioEngine.setEnabled(true);
+    audioEngine.setEnabled(true);
   }, []);
 
   const handleToggleSound = useCallback(async () => {
@@ -150,7 +152,7 @@ export default function App() {
   const showExperienceUI = !showLoading && giftOpened;
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#17152B]">
+    <main className="relative h-screen supports-[height:100dvh]:h-dvh w-screen overflow-hidden overscroll-none bg-[#0d0a1f]">
       <Suspense fallback={null}>
         <GardenScene
           qualityPreset={qualityPreset}
@@ -176,37 +178,38 @@ export default function App() {
         <CinematicOverlay
           giftOpened={giftOpened}
           revealStage={revealStage}
-          heartExplodedCount={heartExplodedCount}
           cinematicMode={cinematicMode}
         />
       )}
 
+      {/* Unified Bottom HUD Flex Column: Quote Pill -> Hint Pill -> Control Dock (zero overlap on any screen height) */}
       {showExperienceUI && (
-        <InteractionHint isMobile={isMobile} cinematicMode={cinematicMode} />
-      )}
-
-      {showExperienceUI && (
-        <ControlDock
-          soundEnabled={soundEnabled}
-          onToggleSound={handleToggleSound}
-          snowEnabled={snowEnabled}
-          onToggleSnow={() => setSnowEnabled((s) => !s)}
-          isNight={isNight}
-          onToggleDayNight={handleToggleDayNight}
-          windIntensity={windIntensity}
-          onChangeWind={setWindIntensity}
-          particlesEnabled={particlesEnabled}
-          onToggleParticles={() => setParticlesEnabled((p) => !p)}
-          cinematicMode={cinematicMode}
-          onToggleCinematic={handleToggleCinematic}
-          onReplay={handleReplay}
-          currentScene={currentScene}
-          onJumpScene={handleJumpScene}
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={handleToggleFullscreen}
-          qualityTier={qualityPreset.label}
-          onCycleQuality={handleCycleQuality}
-        />
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2 sm:gap-2.5 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <HeartWhisperPill heartExplodedCount={heartExplodedCount} />
+          <InteractionHint isMobile={isMobile} cinematicMode={cinematicMode} inline />
+          <ControlDock
+            soundEnabled={soundEnabled}
+            onToggleSound={handleToggleSound}
+            snowEnabled={snowEnabled}
+            onToggleSnow={() => setSnowEnabled((s) => !s)}
+            isNight={isNight}
+            onToggleDayNight={handleToggleDayNight}
+            windIntensity={windIntensity}
+            onChangeWind={setWindIntensity}
+            particlesEnabled={particlesEnabled}
+            onToggleParticles={() => setParticlesEnabled((p) => !p)}
+            cinematicMode={cinematicMode}
+            onToggleCinematic={handleToggleCinematic}
+            onReplay={handleReplay}
+            currentScene={currentScene}
+            onJumpScene={handleJumpScene}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={handleToggleFullscreen}
+            qualityTier={qualityPreset.label}
+            onCycleQuality={handleCycleQuality}
+            inlineBottom
+          />
+        </div>
       )}
 
       <OpeningVeil visible={showOpening} onOpenGift={handleOpenGift} />

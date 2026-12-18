@@ -300,12 +300,20 @@ export default function CameraRig({
     const handleKeyDown = (e) => keysPressed.current.add(e.code);
     const handleKeyUp = (e) => keysPressed.current.delete(e.code);
 
+    const handleOrientation = () => {
+      // Gently update projection without jarring camera jump on rotation
+      requestAnimationFrame(() => {
+        camera.updateProjectionMatrix();
+      });
+    };
+
     dom.addEventListener('pointermove', handlePointerMove);
     dom.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('pointerup', handlePointerUp);
     dom.addEventListener('wheel', handleWheel, { passive: true });
     dom.addEventListener('touchmove', handleTouchMove, { passive: true });
     dom.addEventListener('touchend', handleTouchEnd);
+    window.addEventListener('orientationchange', handleOrientation);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
 
@@ -316,20 +324,22 @@ export default function CameraRig({
       dom.removeEventListener('wheel', handleWheel);
       dom.removeEventListener('touchmove', handleTouchMove);
       dom.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('orientationchange', handleOrientation);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [gl, cinematicMode, giftOpened]);
+  }, [gl, camera, cinematicMode, giftOpened]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
 
-    // Responsive portrait FOV so mobile phones frame the entire garden gracefully
+    // Responsive portrait framing (aspect < 0.85): widen FOV, pull back, and shift target slightly left
+    // so the Christmas tree is never clipped while heart, moon, and lower flowers stay harmoniously framed.
     const aspect = size.width / Math.max(1, size.height);
-    const portraitBlend = aspect < 1.0 ? Math.min(1, Math.max(0, (1.0 - aspect) / 0.54)) : 0;
-    const targetFov = THREE.MathUtils.lerp(48, 66, portraitBlend);
+    const portraitBlend = aspect < 0.85 ? Math.min(1, Math.max(0, (0.85 - aspect) / 0.37)) : 0;
+    const targetFov = THREE.MathUtils.lerp(48, 72, portraitBlend);
     if (Math.abs(camera.fov - targetFov) > 0.08) {
-      camera.fov = targetFov;
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 8.0));
       camera.updateProjectionMatrix();
     }
 
@@ -370,15 +380,22 @@ export default function CameraRig({
       const spiralRadius = k * 16.5;
       const spiralHeight = k * 13.5;
 
-      // Gentle breathing drift/orbit once landed inside the flowers
-      const driftX = Math.sin(drift * 0.16) * 2.1;
-      const driftZ = Math.cos(drift * 0.13) * 1.6 - 1.6 * (1.0 - Math.cos(drift * 0.13));
+      // Gentle breathing drift/orbit once landed (narrower horizontal sway on portrait mobile keeps tree unclipped)
+      const driftAmpX = THREE.MathUtils.lerp(2.1, 0.72, portraitBlend);
+      const driftX = Math.sin(drift * 0.16) * driftAmpX;
+      const driftZ = Math.cos(drift * 0.13) * 1.4 - 1.4 * (1.0 - Math.cos(drift * 0.13));
       const driftY = Math.sin(drift * 0.25) * 0.16;
+
+      // Pull resting camera smoothly back & slightly higher on portrait viewports
+      const restZ = THREE.MathUtils.lerp(landPos.z, 9.8, portraitBlend);
+      const restY = THREE.MathUtils.lerp(landPos.y, landPos.y + 0.2, portraitBlend);
+      const lookX = THREE.MathUtils.lerp(anchorTarget.x, -1.4, portraitBlend);
+      const lookY = THREE.MathUtils.lerp(anchorTarget.y, 5.2, portraitBlend);
 
       tempPos.set(
         landPos.x + Math.sin(spiralAngle) * spiralRadius + driftX + parallaxSmoothed.current.x * 0.34,
-        landPos.y + spiralHeight + driftY + parallaxSmoothed.current.y * 0.12,
-        landPos.z + Math.cos(spiralAngle) * spiralRadius * 0.65 + driftZ
+        restY + spiralHeight + driftY + parallaxSmoothed.current.y * 0.12,
+        restZ + Math.cos(spiralAngle) * spiralRadius * 0.65 + driftZ
       );
 
       // Keep cleanly above terrain at all times
@@ -389,8 +406,8 @@ export default function CameraRig({
 
       // Look down across the meadow during spiral, tilting gracefully up toward heart & moon on landing
       tempLook.set(
-        anchorTarget.x + Math.sin(drift * 0.11) * 1.2,
-        THREE.MathUtils.lerp(anchorTarget.y, 1.4, k * 0.72),
+        lookX + Math.sin(drift * 0.11) * THREE.MathUtils.lerp(1.2, 0.45, portraitBlend),
+        THREE.MathUtils.lerp(lookY, 1.4, k * 0.72),
         THREE.MathUtils.lerp(anchorTarget.z, -16.0, k * 0.45)
       );
 

@@ -203,6 +203,47 @@ class GardenAudioEngine {
     }
   }
 
+  /**
+   * Synchronously unlocks Web Audio API inside a user gesture handler (iOS Safari requirement).
+   */
+  unlock() {
+    this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    try {
+      const silent = this.ctx.createBuffer(1, 1, 22050);
+      const src = this.ctx.createBufferSource();
+      src.buffer = silent;
+      src.connect(this.ctx.destination);
+      src.start(0);
+    } catch {
+      // Ignore if buffer unlock is unnecessary
+    }
+  }
+
+  /**
+   * Suspends audio cleanly when the tab/phone goes into the background.
+   */
+  pauseForHidden() {
+    this.stopPianoLoop();
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  /**
+   * Resumes audio cleanly when the user returns to the foreground tab.
+   */
+  resumeFromVisible() {
+    if (!this.enabled || !this.ctx) return;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    this.startPianoLoop();
+  }
+
   async setEnabled(shouldEnable) {
     this.enabled = shouldEnable;
     if (shouldEnable) {

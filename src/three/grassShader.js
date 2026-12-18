@@ -10,14 +10,14 @@ export function createGrassBladeGeometry() {
   const normals = [];
   const indices = [];
 
-  const baseWidth = 0.042;
-  const height = 0.34;
+  const baseWidth = 0.026;
+  const height = 0.32;
 
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
-    const w = baseWidth * (1.0 - Math.pow(t, 1.15));
+    const w = baseWidth * (1.0 - Math.pow(t, 1.05));
     const y = t * height;
-    const curveZ = Math.pow(t, 1.8) * 0.095;
+    const curveZ = Math.pow(t, 1.65) * 0.125;
 
     if (i === segments) {
       positions.push(0, y, curveZ);
@@ -140,31 +140,34 @@ export function createGrassMaterial({
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 L = normalize(mix(normalize(uSunDir), normalize(uMoonDir), uNightProgress));
 
-        // Pine green (#174C35) meadow tufts with subtle frost on selected blade tips
-        vec3 dayRoot = vec3(0.045, 0.15, 0.11);
-        vec3 dayTip = mix(vec3(0.09, 0.30, 0.21), vec3(0.16, 0.38, 0.25), vTint);
-        vec3 nightRoot = vec3(0.04, 0.11, 0.09);
-        vec3 nightTip = mix(vec3(0.09, 0.30, 0.21), vec3(0.16, 0.36, 0.26), vTint);
+        // Root-to-tip vertical gradient: deep midnight-pine shadow at base -> muted frosted sage/winter-teal at tips
+        vec3 dayRoot = vec3(0.02, 0.065, 0.052);
+        vec3 dayTip = mix(vec3(0.075, 0.22, 0.165), vec3(0.14, 0.28, 0.21), vTint);
+        vec3 nightRoot = vec3(0.015, 0.045, 0.042);
+        vec3 nightTip = mix(vec3(0.065, 0.19, 0.155), vec3(0.12, 0.25, 0.21), vTint);
 
         vec3 rootCol = mix(dayRoot, nightRoot, uNightProgress);
         vec3 tipCol = mix(dayTip, nightTip, uNightProgress);
 
-        vec3 snowWhite = vec3(0.95, 0.93, 0.92);
-        float frostMask = smoothstep(0.62, 0.98, vHeight) * smoothstep(0.62, 0.96, vTint) * 0.48 * uSnowEnabled;
-        vec3 baseCol = mix(mix(rootCol, tipCol, smoothstep(0.0, 0.92, vHeight)), snowWhite, frostMask);
+        vec3 snowWhite = vec3(0.76, 0.78, 0.82);
+        float tipGrad = pow(clamp(vHeight, 0.0, 1.0), 1.35);
+        float frostMask = smoothstep(0.72, 0.99, vHeight) * smoothstep(0.60, 0.96, vTint) * 0.34 * uSnowEnabled;
+        vec3 baseCol = mix(mix(rootCol, tipCol, tipGrad), snowWhite, frostMask);
 
-        float wrap = clamp((dot(N, L) + 0.55) / 1.55, 0.0, 1.0);
-        float sss = pow(clamp(dot(V, -L), 0.0, 1.0), 3.0) * vHeight * 0.55;
+        float wrap = clamp((dot(N, L) + 0.45) / 1.45, 0.0, 1.0);
+        float sss = pow(clamp(dot(V, -L), 0.0, 1.0), 3.0) * tipGrad * 0.42;
         vec3 H = normalize(L + V);
-        float spec = pow(max(dot(N, H), 0.0), 14.0) * vHeight * 0.2;
+        float spec = pow(max(dot(N, H), 0.0), 18.0) * tipGrad * 0.12;
 
         float treeDist = length(uTreeLightPos - vWorldPos);
-        vec3 treeWarmth = vec3(0.91, 0.79, 0.54) * exp(-treeDist * 0.085) * 0.55;
+        vec3 treeWarmth = vec3(0.91, 0.79, 0.54) * exp(-treeDist * 0.085) * 0.48;
 
-        vec3 lightCol = mix(vec3(0.95, 0.65, 0.72), vec3(0.68, 0.64, 0.98), uNightProgress);
-        vec3 ambientCol = mix(vec3(0.28, 0.18, 0.30), vec3(0.12, 0.09, 0.22), uNightProgress);
+        // Ground contact AO near the root so tufts sit richly inside winter shadow
+        float rootAO = mix(0.32, 1.0, smoothstep(0.0, 0.65, vHeight));
+        vec3 lightCol = mix(vec3(0.90, 0.62, 0.70), vec3(0.56, 0.52, 0.82), uNightProgress);
+        vec3 ambientCol = mix(vec3(0.22, 0.15, 0.26), vec3(0.09, 0.07, 0.16), uNightProgress);
 
-        vec3 lit = baseCol * (ambientCol + lightCol * wrap + treeWarmth) + baseCol * lightCol * sss + lightCol * spec;
+        vec3 lit = (baseCol * (ambientCol + lightCol * wrap + treeWarmth) + baseCol * lightCol * sss + lightCol * spec) * rootAO;
 
         float dist = length(cameraPosition - vWorldPos);
         float fogDensity = mix(uFogDensity * 1.08, uFogDensity, uNightProgress);

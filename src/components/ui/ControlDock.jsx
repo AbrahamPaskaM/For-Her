@@ -34,12 +34,13 @@ export default function ControlDock({
   onToggleFullscreen,
   qualityTier,
   onCycleQuality,
+  inlineBottom = false,
 }) {
   return (
     <>
-      {/* Top Exploration Bar (hidden cleanly in Cinematic Mode) */}
+      {/* Top Exploration Bar (hidden cleanly in Cinematic Mode, respects notch safe-area) */}
       <div
-        className={`fixed top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-30 flex items-center justify-between gap-2 pointer-events-none transition-all duration-700 ${
+        className={`fixed left-3 right-3 sm:left-4 sm:right-4 top-[max(0.75rem,env(safe-area-inset-top))] sm:top-[max(1rem,env(safe-area-inset-top))] z-30 flex items-center justify-between gap-2 pointer-events-none transition-all duration-700 ${
           cinematicMode ? 'opacity-0 -translate-y-3' : 'opacity-100 translate-y-0'
         }`}
       >
@@ -89,20 +90,26 @@ export default function ControlDock({
       </div>
 
       {/* Bottom Floating Dark-Purple & Champagne-Gold Glass Controls */}
-      <div className="fixed bottom-3 sm:bottom-5 left-1/2 z-30 -translate-x-1/2 flex flex-col-reverse sm:flex-row items-center gap-1.5 sm:gap-2 max-w-[94vw] pb-[env(safe-area-inset-bottom)]">
+      <div
+        className={`${
+          inlineBottom
+            ? 'pointer-events-auto relative z-20 flex flex-col-reverse sm:flex-row items-center gap-2 max-w-[96vw]'
+            : 'fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-30 -translate-x-1/2 flex flex-col-reverse sm:flex-row items-center gap-2 max-w-[96vw]'
+        }`}
+      >
         {/* Secondary Environment Controls (stacked cleanly above primary bar on mobile when Explore is active) */}
         <div
-          className={`flex items-center gap-2 rounded-full border border-[#E8C98A]/35 bg-[#17152B]/75 px-3 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,10,24,0.55)] transition-all duration-500 origin-bottom sm:origin-right ${
+          className={`flex items-center gap-1.5 sm:gap-2 rounded-full border border-[#E8C98A]/35 bg-[#17152B]/80 px-2.5 sm:px-3 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,10,24,0.55)] transition-all duration-500 origin-bottom sm:origin-right ${
             cinematicMode
-              ? 'opacity-0 scale-90 pointer-events-none max-h-0 sm:max-h-12 max-w-0 py-0 px-0 border-0 overflow-hidden'
-              : 'opacity-100 scale-100 pointer-events-auto max-h-12'
+              ? 'hidden'
+              : 'opacity-100 scale-100 pointer-events-auto'
           }`}
         >
           <button
             type="button"
             onClick={onToggleDayNight}
             title={isNight ? 'Switch to Winter Dusk' : 'Switch to Midnight Night'}
-            className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-[#FFF8F0]/85 hover:bg-white/10 transition cursor-pointer whitespace-nowrap"
+            className="flex min-h-[38px] sm:min-h-[28px] items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] text-[#FFF8F0]/85 hover:bg-white/10 transition cursor-pointer whitespace-nowrap"
           >
             {isNight ? (
               <Moon className="h-3.5 w-3.5 text-[#E8C98A]" />
@@ -137,7 +144,7 @@ export default function ControlDock({
             type="button"
             onClick={onToggleParticles}
             title={particlesEnabled ? 'Hide fairy sparkles' : 'Show fairy sparkles'}
-            className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
+            className={`flex min-h-[38px] sm:min-h-[28px] items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
               particlesEnabled
                 ? 'bg-[#F5A9C8]/20 text-[#FFF8F0]'
                 : 'text-[#FFF8F0]/55 hover:bg-white/10'
@@ -148,15 +155,15 @@ export default function ControlDock({
           </button>
         </div>
 
-        {/* Compact Primary Christmas Control Capsule */}
-        <div className="flex items-center gap-1 rounded-full border border-[#E8C98A]/35 bg-[#17152B]/78 px-2 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,10,24,0.55)]">
+        {/* Compact Primary Christmas Control Capsule (min 40px touch target height on mobile) */}
+        <div className="flex items-center gap-1 rounded-full border border-[#E8C98A]/35 bg-[#17152B]/82 px-1.5 sm:px-2 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,10,24,0.55)]">
           {/* Music Toggle */}
           <button
             type="button"
             onClick={onToggleSound}
             title={soundEnabled ? 'Mute Christmas piano' : 'Play romantic Christmas piano'}
             aria-label={soundEnabled ? 'Mute Christmas piano' : 'Play romantic Christmas piano'}
-            className={`flex h-8 sm:h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
+            className={`flex min-h-[40px] sm:min-h-[30px] items-center gap-1.5 rounded-full px-2.5 sm:px-3 text-[11px] transition cursor-pointer whitespace-nowrap ${
               soundEnabled
                 ? 'bg-[#A82E43]/55 text-[#FFF9F2] border border-[#E8C98A]/40'
                 : 'text-[#FFF9F2]/80 hover:bg-white/10 hover:text-[#FFF9F2]'
@@ -176,7 +183,7 @@ export default function ControlDock({
             onClick={onToggleSnow}
             title={snowEnabled ? 'Pause snowfall' : 'Enable snowfall'}
             aria-label={snowEnabled ? 'Pause snowfall' : 'Enable snowfall'}
-            className={`flex h-8 sm:h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
+            className={`flex min-h-[40px] sm:min-h-[30px] items-center gap-1.5 rounded-full px-2.5 sm:px-3 text-[11px] transition cursor-pointer whitespace-nowrap ${
               snowEnabled
                 ? 'bg-[#E8C98A]/18 text-[#FFF8F0] border border-[#E8C98A]/35'
                 : 'text-[#FFF8F0]/65 hover:bg-white/10 hover:text-[#FFF8F0]'
@@ -191,7 +198,7 @@ export default function ControlDock({
             type="button"
             onClick={onToggleCinematic}
             title={cinematicMode ? 'Switch to Free Explore & Controls' : 'Resume Cinematic Mode'}
-            className={`flex h-8 sm:h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
+            className={`flex min-h-[40px] sm:min-h-[30px] items-center gap-1.5 rounded-full px-2.5 sm:px-3 text-[11px] transition cursor-pointer whitespace-nowrap ${
               cinematicMode
                 ? 'bg-[#F5A9C8]/20 text-[#FFF8F0] border border-[#F5A9C8]/35'
                 : 'text-[#FFF8F0]/85 hover:bg-white/10'
@@ -216,7 +223,7 @@ export default function ControlDock({
             onClick={onToggleFullscreen}
             title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full text-[#FFF8F0]/80 hover:bg-white/10 hover:text-[#E8C98A] transition cursor-pointer"
+            className="flex min-h-[40px] min-w-[40px] sm:min-h-[30px] sm:min-w-[30px] items-center justify-center rounded-full text-[#FFF8F0]/80 hover:bg-white/10 hover:text-[#E8C98A] transition cursor-pointer"
           >
             {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>

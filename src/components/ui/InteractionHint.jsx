@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GARDEN_CONFIG } from '../../config/gardenConfig';
 
-export default function InteractionHint({ isMobile, cinematicMode }) {
+export default function InteractionHint({ isMobile, cinematicMode, inline = false }) {
   const [dimmed, setDimmed] = useState(false);
 
   useEffect(() => {
@@ -14,24 +14,21 @@ export default function InteractionHint({ isMobile, cinematicMode }) {
     };
   }, []);
 
-  // Hide hint when mobile Explore controls stack vertically so they never collide
-  if (isMobile && !cinematicMode) {
-    return null;
-  }
-
   const hintText = isMobile ? GARDEN_CONFIG.ui.mobileHint : GARDEN_CONFIG.ui.desktopHint;
 
   return (
     <div
-      className={`pointer-events-none fixed bottom-[3.65rem] sm:bottom-[4.3rem] left-1/2 z-20 -translate-x-1/2 max-w-[92vw] text-center transition-all duration-1000 pb-[env(safe-area-inset-bottom)] ${
+      className={`pointer-events-none max-w-[94vw] text-center transition-opacity duration-700 ${
+        inline ? 'relative z-10' : 'fixed bottom-16 left-1/2 z-20 -translate-x-1/2'
+      } ${
         cinematicMode
-          ? 'opacity-60'
+          ? 'opacity-70'
           : dimmed
-            ? 'opacity-55'
-            : 'opacity-85'
+            ? 'opacity-60'
+            : 'opacity-90'
       }`}
     >
-      <p className="inline-block whitespace-nowrap rounded-full border border-[#E8C98A]/25 bg-[#17152B]/65 px-3 sm:px-3.5 py-0.5 sm:py-1 font-sans-ui text-[10px] sm:text-[11px] tracking-[0.08em] sm:tracking-[0.12em] text-[#FFF9F2]/85 backdrop-blur-md">
+      <p className="inline-block rounded-full border border-[#E8C98A]/25 bg-[#120e24]/72 px-3 sm:px-3.5 py-1 font-sans-ui text-[clamp(0.6rem,2.4vw,0.7rem)] leading-none tracking-[0.06em] sm:tracking-[0.12em] text-[#FFF9F2]/88 backdrop-blur-md shadow-[0_4px_16px_rgba(8,6,18,0.45)]">
         {hintText}
       </p>
     </div>

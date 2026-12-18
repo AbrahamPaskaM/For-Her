@@ -63,8 +63,9 @@ export default function GrassField({
       { x: -8.5, z: -19.5, r: 3.6 },
       { x: 1.5, z: -12.0, r: 3.4 },
       { x: -1.2, z: -22.5, r: 3.2 },
-      { x: -2.2, z: 2.2, r: 2.8 },
-      { x: -0.4, z: 2.4, r: 2.2 },
+      { x: -1.4, z: 6.2, r: 1.6 },
+      { x: 0.4, z: 6.4, r: 1.6 },
+      { x: -0.2, z: 7.4, r: 1.2 },
     ];
 
     for (let i = 0; i < count; i++) {
@@ -106,15 +107,15 @@ export default function GrassField({
       const clump = fbm2D(x * 0.14, z * 0.14, 2);
       const y = getTerrainHeight(x, z);
 
-      dummy.position.set(x, y - 0.03, z);
+      dummy.position.set(x, y - 0.035, z);
       dummy.rotation.set(
-        (rng() - 0.5) * 0.18,
+        (rng() - 0.5) * 0.34,
         rng() * Math.PI * 2,
-        (rng() - 0.5) * 0.18
+        (rng() - 0.5) * 0.34
       );
-      const s = (0.68 + rng() * 0.75) * (1.0 + clump * 0.25);
-      const widthBoost = qualityPreset.tier === 'low' ? 1.32 : 1.0;
-      dummy.scale.set((0.85 + rng() * 0.45) * widthBoost, s, 1.0);
+      const s = (0.56 + rng() * 0.88) * (1.0 + clump * 0.28);
+      const widthBoost = qualityPreset.tier === 'low' ? 1.04 : 0.96;
+      dummy.scale.set((0.78 + rng() * 0.38) * widthBoost, s, 1.0);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     }

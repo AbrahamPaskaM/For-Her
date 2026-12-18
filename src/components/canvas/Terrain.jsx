@@ -13,6 +13,7 @@ export default function Terrain({
   onGroundClick,
 }) {
   const materialRef = useRef();
+  const tapStartRef = useRef({ x: 0, y: 0, t: 0 });
   const segments = qualityPreset?.terrainSegments || 96;
 
   const geometry = useMemo(() => {
@@ -90,12 +91,14 @@ export default function Terrain({
           float snowField = noise(vWorldPos.xz * 0.11 + 4.2) * 0.65 + noise(vWorldPos.xz * 0.38 - 2.1) * 0.35;
           float snowDrift = smoothstep(0.38, 0.72, snowField) * smoothstep(0.62, 0.94, N.y);
 
-          // Rich pine-moss soil blended with sculpted purple-tinted winter snowdrifts (~48% snow, never solid white)
-          vec3 pineGround = mix(vec3(0.06, 0.15, 0.11), vec3(0.10, 0.23, 0.16), patchTex);
-          vec3 snowShadow = vec3(0.28, 0.23, 0.40); // velvety deep-violet winter snow shadow
-          vec3 snowLit = vec3(0.76, 0.72, 0.84);    // soft #FFF9F2 moonlit snow highlights
+          // Rich pine-moss soil blended with cozy nocturnal winter snowdrifts
+          vec3 pineGround = mix(vec3(0.035, 0.095, 0.075), vec3(0.065, 0.15, 0.11), patchTex);
+          vec3 snowShadow = vec3(0.18, 0.15, 0.28); // deep velvety-violet snow shadow
+          vec3 snowLit = vec3(0.56, 0.53, 0.66);    // softly subdued moonlit snow highlights
           vec3 snowPatch = mix(snowShadow, snowLit, diff * 0.72 + patchTex * 0.28);
-          vec3 base = mix(pineGround, snowPatch, snowDrift * 0.76 * uSnowEnabled);
+          // Subtle ambient-occlusion darkening beneath the dense foreground flower & grass bed
+          float fgBedAO = 1.0 - smoothstep(13.0, 2.0, abs(vWorldPos.z - 2.0)) * smoothstep(14.0, 2.5, abs(vWorldPos.x)) * 0.46;
+          vec3 base = mix(pineGround, snowPatch, snowDrift * 0.62 * uSnowEnabled) * fgBedAO;
 
           // Warm golden Christmas reflections around the tree and foreground fairy light corridor
           float treeDist = length(uTreeLightPos.xz - vWorldPos.xz);
@@ -135,8 +138,14 @@ export default function Terrain({
       onPointerOut={() => {
         cursorActiveRef.current = 0;
       }}
+      onPointerDown={(e) => {
+        tapStartRef.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+      }}
       onClick={(e) => {
-        if (e.delta > 6) return;
+        const dx = e.clientX - tapStartRef.current.x;
+        const dy = e.clientY - tapStartRef.current.y;
+        const elapsed = performance.now() - tapStartRef.current.t;
+        if (Math.hypot(dx, dy) >= 10 || elapsed >= 300 || e.delta >= 10) return;
         onGroundClick?.(e.point);
       }}
     >

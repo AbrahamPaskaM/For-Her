@@ -4,8 +4,8 @@ import { useFrame } from '@react-three/fiber';
 import { mulberry32 } from '../../utils/noise';
 
 /**
- * Refined translucent falling snowflakes using soft NormalBlending
- * so flakes never blow out into giant glowing white spheres.
+ * Refined subtle snowfall: predominantly fine small snowflakes with
+ * natural wind gust variation, soft opacity, and atmospheric depth fade.
  */
 export default function SnowSystem({
   snowEnabled,
@@ -27,10 +27,11 @@ export default function SnowSystem({
       positions[i * 3 + 1] = rng() * 24;
       positions[i * 3 + 2] = (rng() - 0.5) * 56;
 
+      // Predominantly small delicate flakes (88% fine, 12% soft medium)
       const sizeRoll = rng();
-      const size = sizeRoll > 0.86 ? 0.95 + rng() * 0.45 : 0.45 + rng() * 0.55;
+      const size = sizeRoll > 0.88 ? 0.68 + rng() * 0.24 : 0.30 + rng() * 0.36;
       seeds[i * 4] = rng() * Math.PI * 2;
-      seeds[i * 4 + 1] = 0.65 + rng() * 0.95 + (sizeRoll > 0.86 ? 0.25 : 0);
+      seeds[i * 4 + 1] = 0.55 + rng() * 0.85 + (sizeRoll > 0.88 ? 0.2 : 0);
       seeds[i * 4 + 2] = size;
       seeds[i * 4 + 3] = rng();
     }
@@ -49,7 +50,7 @@ export default function SnowSystem({
         blending: THREE.NormalBlending,
         uniforms: {
           uTime: { value: 0 },
-          uWind: { value: 0.42 },
+          uWind: { value: 0.4 },
           uOpacity: { value: 1 },
           uCameraAnchor: { value: new THREE.Vector3() },
           uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
@@ -72,11 +73,14 @@ export default function SnowSystem({
             float boxW = 56.0;
             float boxH = 24.0;
 
-            float fallDist = uTime * aSeed.y * 1.15;
-            float windDrift = uTime * (0.38 + uWind * 1.55) * (0.7 + aSeed.y * 0.3);
+            float fallDist = uTime * aSeed.y * 1.05;
+            // Natural wind gust variation across the garden
+            float gustMod = 0.72 + 0.38 * sin(uTime * 0.35 + position.z * 0.08);
+            float windDrift = uTime * (0.34 + uWind * 1.45) * gustMod * (0.65 + aSeed.y * 0.3);
 
-            float flutterX = sin(uTime * 0.8 + aSeed.x) * (0.55 + uWind * 0.45);
-            float flutterZ = cos(uTime * 0.68 + aSeed.x * 1.4) * 0.45;
+            float flutterX = sin(uTime * 0.85 + aSeed.x) * (0.5 + uWind * 0.45)
+                           + sin(uTime * 1.7 + aSeed.x * 2.1) * 0.16;
+            float flutterZ = cos(uTime * 0.65 + aSeed.x * 1.4) * 0.4;
 
             vec3 rel;
             rel.x = mod(position.x + windDrift + flutterX - uCameraAnchor.x + boxW * 0.5, boxW) - boxW * 0.5;
@@ -88,15 +92,15 @@ export default function SnowSystem({
             vec4 mv = modelViewMatrix * vec4(worldPos, 1.0);
             float dist = -mv.z;
 
-            // Gentle depth fade: hide very close lens flakes & melt into distant horizon fog
-            float nearFade = smoothstep(1.2, 3.8, dist);
-            float farFade = smoothstep(34.0, 9.0, dist);
+            // Gentle depth fade so flakes feel airy rather than bright orbs near camera
+            float nearFade = smoothstep(1.6, 4.4, dist);
+            float farFade = smoothstep(32.0, 9.5, dist);
             float topFade = smoothstep(boxH * 0.62, boxH * 0.4, rel.y);
 
-            vAlpha = uOpacity * nearFade * farFade * topFade * (0.48 + 0.25 * aSeed.w);
+            vAlpha = uOpacity * nearFade * farFade * topFade * (0.34 + 0.20 * aSeed.w);
 
-            float rawSize = aSeed.z * uPixelRatio * (34.0 / max(dist, 1.8));
-            gl_PointSize = clamp(rawSize, 1.5, 10.5);
+            float rawSize = aSeed.z * uPixelRatio * (26.0 / max(dist, 2.0));
+            gl_PointSize = clamp(rawSize, 1.2, 6.2);
             gl_Position = projectionMatrix * mv;
           }
         `,
@@ -111,13 +115,13 @@ export default function SnowSystem({
             float d = length(uv);
             if (d > 0.5) discard;
 
-            // Soft feathered translucent snowflake
-            float soft = smoothstep(0.5, 0.08, d);
+            float soft = smoothstep(0.5, 0.1, d);
             soft = soft * soft;
 
-            vec3 snowWhite = vec3(0.98, 0.96, 0.93); // soft #FFF9F2
-            vec3 coolIce = vec3(0.84, 0.85, 0.94);
-            vec3 col = mix(snowWhite, coolIce, vTint * 0.35);
+            // Controlled soft ivory/cool-ice tones (reduced excessive brightness)
+            vec3 snowIvory = vec3(0.84, 0.82, 0.84);
+            vec3 coolIce = vec3(0.70, 0.72, 0.84);
+            vec3 col = mix(snowIvory, coolIce, vTint * 0.4);
 
             gl_FragColor = vec4(col, soft * vAlpha);
           }

@@ -54,24 +54,24 @@ export default function CameraRig({
   giftOpenedRef.current = giftOpened;
   cinematicModeRef.current = cinematicMode;
 
-  // Smooth cinematic glide framing foreground flowers, pine Christmas tree (left), Ivory Moon (upper-left), & Heart (upper-right)
+  // Smooth cinematic glide framing foreground flowers, pine tree (left), Ivory Moon & Heart (center-right)
   const { posCurve, lookCurve } = useMemo(() => {
     const posPoints = [
       new THREE.Vector3(0.35, getTerrainHeight(0.35, 19.5) + 1.25, 19.5),
-      new THREE.Vector3(-0.25, getTerrainHeight(-0.25, 13.0) + 1.38, 13.0),
-      new THREE.Vector3(0.45, getTerrainHeight(0.45, 6.0) + 1.55, 6.0),
-      new THREE.Vector3(-0.45, getTerrainHeight(-0.45, -0.5) + 1.78, -0.5),
-      new THREE.Vector3(0.25, getTerrainHeight(0.25, -5.0) + 2.02, -5.0),
-      new THREE.Vector3(0.1, getTerrainHeight(0.1, -7.5) + 2.15, -7.5),
+      new THREE.Vector3(-0.2, getTerrainHeight(-0.2, 14.0) + 1.38, 14.0),
+      new THREE.Vector3(0.35, getTerrainHeight(0.35, 8.5) + 1.54, 8.5),
+      new THREE.Vector3(-0.25, getTerrainHeight(-0.25, 3.5) + 1.72, 3.5),
+      new THREE.Vector3(0.15, getTerrainHeight(0.15, 0.2) + 1.88, 0.2),
+      new THREE.Vector3(0.0, getTerrainHeight(0.0, -1.5) + 2.0, -1.5),
     ];
 
     const lookPoints = [
       new THREE.Vector3(-0.4, 5.2, -32.0),
-      new THREE.Vector3(-0.8, 5.6, -34.0),
-      new THREE.Vector3(-1.1, 6.0, -36.0),
-      new THREE.Vector3(-0.6, 7.0, -42.0),
-      new THREE.Vector3(0.2, 8.2, -48.0),
-      new THREE.Vector3(0.3, 8.8, -52.0),
+      new THREE.Vector3(-0.5, 5.6, -35.0),
+      new THREE.Vector3(-0.5, 6.2, -38.0),
+      new THREE.Vector3(-0.3, 7.0, -42.0),
+      new THREE.Vector3(-0.2, 7.8, -46.0),
+      new THREE.Vector3(-0.2, 8.4, -50.0),
     ];
 
     return {

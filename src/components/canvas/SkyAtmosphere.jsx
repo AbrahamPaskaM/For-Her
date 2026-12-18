@@ -18,7 +18,7 @@ export default function SkyAtmosphere({ nightProgressRef, qualityPreset }) {
         uNightProgress: { value: 1 },
         uHighQuality: { value: qualityPreset?.skyHighQuality ? 1.0 : 0.0 },
         uSunDir: { value: new THREE.Vector3(0.28, 0.14, -0.95).normalize() },
-        uMoonDir: { value: new THREE.Vector3(-12.5, 29.0, -108.0).normalize() },
+        uMoonDir: { value: new THREE.Vector3(13.5, 33.0, -112.0).normalize() },
         uSunsetZenith: { value: new THREE.Color(s.zenith) },
         uSunsetMid: { value: new THREE.Color(s.midSky) },
         uSunsetHorizon: { value: new THREE.Color(s.horizon) },

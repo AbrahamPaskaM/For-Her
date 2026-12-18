@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { getTerrainHeight, mulberry32 } from '../../utils/noise';
 
-export const TREE_BASE_POS = [-4.8, getTerrainHeight(-4.8, -22.5), -22.5];
+export const TREE_BASE_POS = [-5.3, getTerrainHeight(-5.3, -22.5), -22.5];
 
 /**
  * Builds a single 3D compound evergreen pine bough spray extending along +Z (0 -> 1).
@@ -469,71 +469,74 @@ export default function ChristmasTree({
 
   return (
     <group position={TREE_BASE_POS}>
-      {/* Natural Trunk */}
-      <mesh position={[0, 0.9, 0]}>
-        <cylinderGeometry args={[0.22, 0.35, 1.8, 10]} />
-        <meshStandardMaterial color="#38231a" roughness={0.92} />
-      </mesh>
+      {/* Tree scaled ~14% smaller for cleaner vertical separation from sky typography */}
+      <group scale={0.86}>
+        {/* Natural Trunk */}
+        <mesh position={[0, 0.9, 0]}>
+          <cylinderGeometry args={[0.22, 0.35, 1.8, 10]} />
+          <meshStandardMaterial color="#38231a" roughness={0.92} />
+        </mesh>
 
-      {/* Dark Inner Pine Silhouette Column (prevents hollow gaps without looking like white cones) */}
-      <mesh position={[0, 4.1, 0]}>
-        <coneGeometry args={[1.65, 6.4, 12]} />
-        <meshStandardMaterial color="#092218" roughness={0.95} />
-      </mesh>
+        {/* Dark Inner Pine Silhouette Column */}
+        <mesh position={[0, 4.1, 0]}>
+          <coneGeometry args={[1.65, 6.4, 12]} />
+          <meshStandardMaterial color="#092218" roughness={0.95} />
+        </mesh>
 
-      {/* Layered Instanced Pine Bough Foliage */}
-      <instancedMesh
-        key={`tree-boughs-${boughCount}`}
-        ref={boughsRef}
-        args={[boughGeometry, null, boughCount]}
-        frustumCulled={false}
-      >
-        <primitive object={pineMaterial} ref={pineMatRef} attach="material" />
-      </instancedMesh>
+        {/* Layered Instanced Pine Bough Foliage */}
+        <instancedMesh
+          key={`tree-boughs-${boughCount}`}
+          ref={boughsRef}
+          args={[boughGeometry, null, boughCount]}
+          frustumCulled={false}
+        >
+          <primitive object={pineMaterial} ref={pineMatRef} attach="material" />
+        </instancedMesh>
 
-      {/* Warm Golden Fairy Lights */}
-      <points key={`tree-lights-${qualityPreset.treeLightsCount}`} geometry={lightsGeom}>
-        <primitive object={lightsMat} ref={lightsMatRef} attach="material" />
-      </points>
+        {/* Warm Golden Fairy Lights */}
+        <points key={`tree-lights-${qualityPreset.treeLightsCount}`} geometry={lightsGeom}>
+          <primitive object={lightsMat} ref={lightsMatRef} attach="material" />
+        </points>
 
-      {/* Red & Champagne Gold Ornaments */}
-      <instancedMesh ref={ornamentsRef} args={[undefined, undefined, ornamentData.length]}>
-        <sphereGeometry args={[1, 10, 10]} />
-        <meshStandardMaterial
-          roughness={0.22}
-          metalness={0.68}
-          emissive="#3a2016"
-          emissiveIntensity={0.22}
-        />
-      </instancedMesh>
-
-      {/* Glowing Golden Star Topper */}
-      <group position={[0, 8.22, 0]}>
-        <mesh ref={starMeshRef} geometry={starGeometry}>
+        {/* Red & Champagne Gold Ornaments */}
+        <instancedMesh ref={ornamentsRef} args={[undefined, undefined, ornamentData.length]}>
+          <sphereGeometry args={[1, 10, 10]} />
           <meshStandardMaterial
-            ref={starMatRef}
-            color="#E8C98A"
-            emissive="#E8C98A"
-            emissiveIntensity={1.25}
-            roughness={0.24}
-            metalness={0.62}
+            roughness={0.22}
+            metalness={0.68}
+            emissive="#3a2016"
+            emissiveIntensity={0.22}
           />
-        </mesh>
-        <mesh ref={starHaloRef}>
-          <planeGeometry args={[2.8, 2.8]} />
-          <primitive object={starHaloMat} ref={starHaloMatRef} attach="material" />
-        </mesh>
+        </instancedMesh>
+
+        {/* Glowing Golden Star Topper */}
+        <group position={[0, 8.22, 0]}>
+          <mesh ref={starMeshRef} geometry={starGeometry}>
+            <meshStandardMaterial
+              ref={starMatRef}
+              color="#E8C98A"
+              emissive="#E8C98A"
+              emissiveIntensity={1.25}
+              roughness={0.24}
+              metalness={0.62}
+            />
+          </mesh>
+          <mesh ref={starHaloRef}>
+            <planeGeometry args={[2.8, 2.8]} />
+            <primitive object={starHaloMat} ref={starHaloMatRef} attach="material" />
+          </mesh>
+        </group>
       </group>
 
       {/* Warm Illumination Onto Surrounding Flowers & Snow */}
-      <pointLight ref={pointLightRef} position={[0, 3.2, 0.8]} color="#E8C98A" intensity={5.8} distance={22} decay={1.65} />
+      <pointLight ref={pointLightRef} position={[0, 2.8, 0.8]} color="#E8C98A" intensity={5.8} distance={22} decay={1.65} />
 
-      {/* Realistic Wrapped Christmas Presents Underneath */}
-      <GiftBox position={[-1.32, 0, 1.38]} rotationY={0.38} size={[0.78, 0.54, 0.72]} boxColor="#A82E43" ribbonColor="#E8C98A" />
-      <GiftBox position={[1.18, 0, 1.52]} rotationY={-0.42} size={[0.66, 0.48, 0.66]} boxColor="#FFF9F2" ribbonColor="#A82E43" />
-      <GiftBox position={[0.05, 0, 1.78]} rotationY={0.14} size={[0.88, 0.42, 0.68]} boxColor="#302342" ribbonColor="#E8C98A" />
-      <GiftBox position={[-0.58, 0, 1.95]} rotationY={-0.25} size={[0.48, 0.4, 0.48]} boxColor="#174C35" ribbonColor="#E8C98A" />
-      <GiftBox position={[1.76, 0, 0.58]} rotationY={0.68} size={[0.58, 0.48, 0.54]} boxColor="#A82E43" ribbonColor="#FFF9F2" />
+      {/* Realistic Wrapped Christmas Presents Clearly Visible Underneath */}
+      <GiftBox position={[-1.25, 0, 1.48]} rotationY={0.38} size={[0.74, 0.52, 0.68]} boxColor="#A82E43" ribbonColor="#E8C98A" />
+      <GiftBox position={[1.15, 0, 1.56]} rotationY={-0.42} size={[0.64, 0.46, 0.64]} boxColor="#FFF9F2" ribbonColor="#A82E43" />
+      <GiftBox position={[0.04, 0, 1.85]} rotationY={0.14} size={[0.84, 0.4, 0.65]} boxColor="#302342" ribbonColor="#E8C98A" />
+      <GiftBox position={[-0.58, 0, 1.98]} rotationY={-0.25} size={[0.46, 0.38, 0.46]} boxColor="#174C35" ribbonColor="#E8C98A" />
+      <GiftBox position={[1.68, 0, 0.66]} rotationY={0.68} size={[0.56, 0.46, 0.52]} boxColor="#A82E43" ribbonColor="#FFF9F2" />
     </group>
   );
 }

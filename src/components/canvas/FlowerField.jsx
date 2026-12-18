@@ -122,14 +122,14 @@ const FlowerField = forwardRef(function FlowerField(
           }
         }
 
-        // Natural clearing directly beneath the Christmas tree & wrapped presents (-4.8, -22.5)
-        const treeDx = x - -4.8;
+        // Natural clearing directly beneath the Christmas tree & wrapped presents (-5.3, -22.5)
+        const treeDx = x - -5.3;
         const treeDz = z - -22.5;
         const treeDist = Math.hypot(treeDx, treeDz);
-        if (treeDist < 3.35) {
+        if (treeDist < 3.25) {
           const pushAngle = Math.atan2(treeDz, treeDx) || rng() * Math.PI * 2;
-          x = -4.8 + Math.cos(pushAngle) * (3.35 + rng() * 1.4);
-          z = -22.5 + Math.sin(pushAngle) * (3.35 + rng() * 1.4);
+          x = -5.3 + Math.cos(pushAngle) * (3.25 + rng() * 1.4);
+          z = -22.5 + Math.sin(pushAngle) * (3.25 + rng() * 1.4);
         }
 
         const patchNoise = fbm2D(x * 0.08 + sIdx * 7.3, z * 0.08 - sIdx * 5.1, 2);

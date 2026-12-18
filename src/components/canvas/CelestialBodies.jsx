@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mulberry32 } from '../../utils/noise';
 
-const MOON_POS = new THREE.Vector3(-12.5, 29.0, -108);
+const MOON_POS = new THREE.Vector3(13.5, 33.0, -112);
 
 function ShootingStars({ nightProgressRef }) {
   const matRef = useRef();
@@ -219,6 +219,14 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
           return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
         }
 
+        vec3 hash33(vec3 p) {
+          return fract(sin(vec3(
+            dot(p, vec3(127.1, 311.7, 74.7)),
+            dot(p, vec3(269.5, 183.3, 246.1)),
+            dot(p, vec3(113.5, 271.9, 124.6))
+          )) * 43758.5453);
+        }
+
         float noise3(vec3 p) {
           vec3 i = floor(p);
           vec3 f = fract(p);
@@ -249,29 +257,54 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
           return v;
         }
 
+        // Gentle circular lunar craters (concave bowl + subtle ivory rim)
+        float craterLayer(vec3 p) {
+          vec3 ip = floor(p);
+          vec3 fp = fract(p);
+          float minDist = 1.0;
+          for (int x = -1; x <= 1; x++) {
+            for (int y = -1; y <= 1; y++) {
+              for (int z = -1; z <= 1; z++) {
+                vec3 neighbor = vec3(float(x), float(y), float(z));
+                vec3 pt = hash33(ip + neighbor) * 0.72 + 0.14;
+                float d = length(neighbor + pt - fp);
+                minDist = min(minDist, d);
+              }
+            }
+          }
+          float bowl = smoothstep(0.05, 0.34, minDist);
+          float rim = exp(-pow((minDist - 0.34) * 11.0, 2.0)) * 0.28;
+          return (1.0 - bowl) * -0.22 + rim;
+        }
+
         void main() {
           vec3 N = normalize(vNormal);
           vec3 V = normalize(vViewDir);
 
-          // Lunar maria and soft surface craters clearly visible against warm ivory base
-          float mare = fbm3(vLocalPos * 2.6 + vec3(1.4, -0.6, 0.9));
-          float craters = fbm3(vLocalPos * 10.0);
-          float mariaDarkening = smoothstep(0.35, 0.72, mare) * 0.34 + craters * 0.14;
+          // Lunar maria + gentle multi-scale craters
+          float mare = fbm3(vLocalPos * 2.4 + vec3(1.4, -0.6, 0.9));
+          float micro = fbm3(vLocalPos * 8.5);
+          float craters = craterLayer(vLocalPos * 3.8) + craterLayer(vLocalPos * 8.2) * 0.55;
+          float mariaDarkening = smoothstep(0.36, 0.72, mare) * 0.38 + micro * 0.12;
 
-          // Natural 3D spherical lighting & soft limb falloff
-          vec3 lightDir = normalize(vec3(0.45, 0.32, 0.84));
-          float ndotl = clamp(dot(N, lightDir) * 0.6 + 0.5, 0.25, 1.0);
-          float limb = pow(max(dot(N, V), 0.0), 0.52);
-          float edgeGlow = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+          // Warm ivory 3D spherical terminator shading (never a flat white disc)
+          vec3 lightDir = normalize(vec3(0.58, 0.34, 0.74));
+          float ndotl = smoothstep(-0.22, 0.92, dot(N, lightDir));
+          float limb = pow(max(dot(N, V), 0.0), 0.55);
+          float edgeGlow = pow(1.0 - max(dot(N, V), 0.0), 2.6);
 
-          vec3 softIvory = vec3(0.95, 0.91, 0.86);  // warm natural ivory
-          vec3 mariaSlate = vec3(0.76, 0.72, 0.78); // soft violet-grey maria
-          vec3 surfaceCol = mix(softIvory, mariaSlate, mariaDarkening);
+          vec3 warmIvory = vec3(0.96, 0.91, 0.82);   // warm ivory highlights
+          vec3 mariaSlate = vec3(0.66, 0.61, 0.68);  // gentle lunar maria
+          vec3 shadowTint = vec3(0.36, 0.31, 0.44);  // soft violet-shaded crescent side
 
-          float brightness = mix(0.48, 0.78, smoothstep(0.05, 0.85, uNightProgress));
-          vec3 color = surfaceCol * ndotl * brightness + vec3(0.84, 0.78, 0.92) * edgeGlow * 0.18 * uNightProgress;
+          vec3 albedo = mix(warmIvory, mariaSlate, clamp(mariaDarkening, 0.0, 0.85));
+          albedo *= (1.0 + craters * 0.65);
 
-          float alpha = mix(0.42, 0.96, smoothstep(0.02, 0.55, uNightProgress)) * smoothstep(0.0, 0.16, limb);
+          vec3 lit = mix(shadowTint * 0.55, albedo, ndotl);
+          float brightness = mix(0.45, 0.72, smoothstep(0.05, 0.85, uNightProgress));
+          vec3 color = lit * brightness + vec3(0.90, 0.84, 0.78) * edgeGlow * 0.14 * uNightProgress;
+
+          float alpha = mix(0.45, 0.96, smoothstep(0.02, 0.55, uNightProgress)) * smoothstep(0.0, 0.16, limb);
           gl_FragColor = vec4(color, alpha);
         }
       `,
@@ -302,11 +335,11 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
 
         void main() {
           float d = length(vUv - 0.5) * 2.0;
-          float inner = exp(-d * d * 9.0) * 0.22;
-          float outer = exp(-d * 3.4) * 0.12;
-          float pulse = 0.95 + 0.05 * sin(uTime * 0.9);
+          float inner = exp(-d * d * 9.5) * 0.15;
+          float outer = exp(-d * 3.5) * 0.09;
+          float pulse = 0.96 + 0.04 * sin(uTime * 0.85);
           float strength = (inner + outer) * pulse * smoothstep(0.1, 0.85, uNightProgress);
-          vec3 col = mix(vec3(0.96, 0.90, 0.86), vec3(0.68, 0.60, 0.88), d);
+          vec3 col = mix(vec3(0.96, 0.91, 0.82), vec3(0.68, 0.60, 0.86), d);
           gl_FragColor = vec4(col * strength, strength * smoothstep(1.0, 0.2, d));
         }
       `,
@@ -440,12 +473,12 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
     <group>
       <group position={MOON_POS}>
         <mesh>
-          <sphereGeometry args={[7.2, 32, 32]} />
+          <sphereGeometry args={[6.2, 40, 40]} />
           <primitive object={moonMaterial} ref={moonMatRef} attach="material" />
         </mesh>
         <group ref={haloGroupRef}>
           <mesh>
-            <planeGeometry args={[32, 32]} />
+            <planeGeometry args={[28, 28]} />
             <primitive object={haloMaterial} ref={haloMatRef} attach="material" />
           </mesh>
         </group>

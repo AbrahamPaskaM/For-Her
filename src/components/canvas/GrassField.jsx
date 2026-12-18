@@ -46,19 +46,18 @@ export default function GrassField({
     const dummy = new THREE.Object3D();
 
     for (let i = 0; i < count; i++) {
-      // Importance-sampled field: denser foreground & camera corridor, stretching toward horizon
-      const isForeground = i < count * 0.6;
+      const fgRatio = qualityPreset.tier === 'low' ? 0.75 : 0.6;
+      const isForeground = i < count * fgRatio;
       let x;
       let z;
       if (isForeground) {
-        x = (rng() - 0.5) * 44;
-        z = -28 + rng() * 58;
+        x = (rng() - 0.5) * (qualityPreset.tier === 'low' ? 32 : 44);
+        z = -28 + rng() * 56;
       } else {
         x = (rng() - 0.5) * 145;
         z = -95 + rng() * 140;
       }
 
-      // Clump slightly with fBm so grass looks natural rather than uniform grid
       const clump = fbm2D(x * 0.14, z * 0.14, 2);
       const y = getTerrainHeight(x, z);
 
@@ -69,14 +68,15 @@ export default function GrassField({
         (rng() - 0.5) * 0.18
       );
       const s = (0.68 + rng() * 0.75) * (1.0 + clump * 0.25);
-      dummy.scale.set(0.85 + rng() * 0.45, s, 1.0);
+      const widthBoost = qualityPreset.tier === 'low' ? 1.32 : 1.0;
+      dummy.scale.set((0.85 + rng() * 0.45) * widthBoost, s, 1.0);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     }
 
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [count]);
+  }, [count, qualityPreset.tier]);
 
   useEffect(() => {
     return () => {

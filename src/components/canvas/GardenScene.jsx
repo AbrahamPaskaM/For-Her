@@ -33,7 +33,7 @@ function RuntimeGovernor({ onFirstFrame, onAutoDowngrade, nightProgressRef, wind
     fpsElapsed.current += delta;
     if (fpsElapsed.current >= 2.0) {
       const fps = fpsFrames.current / fpsElapsed.current;
-      if (fps < 34) {
+      if (fps < 40) {
         lowFpsStreak.current += 1;
         if (lowFpsStreak.current >= 2) {
           onAutoDowngrade?.();
@@ -51,6 +51,10 @@ function RuntimeGovernor({ onFirstFrame, onAutoDowngrade, nightProgressRef, wind
 }
 
 function PostEffects({ qualityPreset }) {
+  if (qualityPreset.postprocessing === 'none') {
+    return null;
+  }
+
   if (qualityPreset.postprocessing === 'minimal') {
     return (
       <EffectComposer multisampling={0}>
@@ -150,7 +154,7 @@ export default function GardenScene({
       dpr={qualityPreset.dpr}
       camera={{ fov: 50, near: 0.12, far: 420, position: [0.45, 1.8, 20.5] }}
       gl={{
-        antialias: qualityPreset.tier !== 'low',
+        antialias: qualityPreset.tier === 'high',
         powerPreference: 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 1.08,
@@ -191,7 +195,7 @@ export default function GardenScene({
           onDayNightSync={onDayNightSync}
         />
 
-        <SkyAtmosphere nightProgressRef={nightProgressRef} />
+        <SkyAtmosphere nightProgressRef={nightProgressRef} qualityPreset={qualityPreset} />
 
         <CelestialBodies
           nightProgressRef={nightProgressRef}
@@ -203,6 +207,7 @@ export default function GardenScene({
           snowEnabled={snowEnabled}
           cursorPosRef={cursorPosRef}
           cursorActiveRef={cursorActiveRef}
+          qualityPreset={qualityPreset}
           onGroundClick={handleGroundClick}
         />
 

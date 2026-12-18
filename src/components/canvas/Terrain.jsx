@@ -9,13 +9,14 @@ export default function Terrain({
   snowEnabled,
   cursorPosRef,
   cursorActiveRef,
+  qualityPreset,
   onGroundClick,
 }) {
   const materialRef = useRef();
+  const segments = qualityPreset?.terrainSegments || 96;
 
   const geometry = useMemo(() => {
     const size = 340;
-    const segments = 128;
     const geom = new THREE.PlaneGeometry(size, size, segments, segments);
     geom.rotateX(-Math.PI / 2);
 
@@ -27,7 +28,7 @@ export default function Terrain({
     }
     geom.computeVertexNormals();
     return geom;
-  }, []);
+  }, [segments]);
 
   const material = useMemo(() => {
     return new THREE.ShaderMaterial({

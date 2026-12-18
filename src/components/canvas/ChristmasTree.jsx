@@ -56,61 +56,56 @@ function createStarGeometry(outerR = 0.48, innerR = 0.21, depth = 0.14) {
   return geom;
 }
 
+const GIFT_BOX_MATS = new Map();
+const GIFT_RIBBON_MATS = new Map();
+
+function getGiftBoxMaterial(color) {
+  if (!GIFT_BOX_MATS.has(color)) {
+    GIFT_BOX_MATS.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.08 }));
+  }
+  return GIFT_BOX_MATS.get(color);
+}
+
+function getGiftRibbonMaterial(color) {
+  if (!GIFT_RIBBON_MATS.has(color)) {
+    GIFT_RIBBON_MATS.set(
+      color,
+      new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.24,
+        roughness: 0.26,
+        metalness: 0.55,
+      })
+    );
+  }
+  return GIFT_RIBBON_MATS.get(color);
+}
+
 function GiftBox({ position, rotationY = 0, size = [0.65, 0.52, 0.65], boxColor, ribbonColor }) {
   const [w, h, d] = size;
+  const boxMat = getGiftBoxMaterial(boxColor);
+  const ribMat = getGiftRibbonMaterial(ribbonColor);
+
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Box body */}
-      <mesh position={[0, h * 0.5, 0]}>
+      <mesh position={[0, h * 0.5, 0]} material={boxMat}>
         <boxGeometry args={[w, h, d]} />
-        <meshStandardMaterial color={boxColor} roughness={0.42} metalness={0.08} />
       </mesh>
-      {/* Lid slightly wider */}
-      <mesh position={[0, h * 0.92, 0]}>
+      <mesh position={[0, h * 0.92, 0]} material={boxMat}>
         <boxGeometry args={[w * 1.06, h * 0.2, d * 1.06]} />
-        <meshStandardMaterial color={boxColor} roughness={0.38} metalness={0.1} />
       </mesh>
-      {/* Cross ribbons */}
-      <mesh position={[0, h * 0.52, 0]}>
+      <mesh position={[0, h * 0.52, 0]} material={ribMat}>
         <boxGeometry args={[w * 1.07, h * 1.02, d * 0.16]} />
-        <meshStandardMaterial
-          color={ribbonColor}
-          emissive={ribbonColor}
-          emissiveIntensity={0.22}
-          roughness={0.28}
-          metalness={0.55}
-        />
       </mesh>
-      <mesh position={[0, h * 0.52, 0]}>
+      <mesh position={[0, h * 0.52, 0]} material={ribMat}>
         <boxGeometry args={[w * 0.16, h * 1.02, d * 1.07]} />
-        <meshStandardMaterial
-          color={ribbonColor}
-          emissive={ribbonColor}
-          emissiveIntensity={0.22}
-          roughness={0.28}
-          metalness={0.55}
-        />
       </mesh>
-      {/* Ribbon bow */}
-      <mesh position={[-w * 0.14, h * 1.08, 0]} rotation={[0.3, 0, 0.45]}>
-        <torusGeometry args={[w * 0.13, 0.028, 8, 18]} />
-        <meshStandardMaterial
-          color={ribbonColor}
-          emissive={ribbonColor}
-          emissiveIntensity={0.28}
-          roughness={0.25}
-          metalness={0.55}
-        />
+      <mesh position={[-w * 0.14, h * 1.08, 0]} rotation={[0.3, 0, 0.45]} material={ribMat}>
+        <torusGeometry args={[w * 0.13, 0.028, 6, 12]} />
       </mesh>
-      <mesh position={[w * 0.14, h * 1.08, 0]} rotation={[-0.3, 0, -0.45]}>
-        <torusGeometry args={[w * 0.13, 0.028, 8, 18]} />
-        <meshStandardMaterial
-          color={ribbonColor}
-          emissive={ribbonColor}
-          emissiveIntensity={0.28}
-          roughness={0.25}
-          metalness={0.55}
-        />
+      <mesh position={[w * 0.14, h * 1.08, 0]} rotation={[-0.3, 0, -0.45]} material={ribMat}>
+        <torusGeometry args={[w * 0.13, 0.028, 6, 12]} />
       </mesh>
     </group>
   );
@@ -393,7 +388,7 @@ export default function ChristmasTree({ nightProgressRef, snowEnabled, qualityPr
 
       {/* Red & Champagne Gold Ornaments */}
       <instancedMesh ref={ornamentsRef} args={[undefined, undefined, ornamentData.length]}>
-        <sphereGeometry args={[1, 14, 14]} />
+        <sphereGeometry args={[1, 8, 8]} />
         <meshStandardMaterial
           roughness={0.22}
           metalness={0.68}

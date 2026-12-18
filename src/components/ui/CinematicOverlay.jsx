@@ -103,7 +103,7 @@ export default function CinematicOverlay({
         <h1 className="font-script text-[2.65rem] sm:text-6xl md:text-7xl leading-none text-[#FFF8F0] text-glow-heart">
           {mainTitle}
         </h1>
-        <h2 className="mt-0.5 sm:mt-1 font-serif-display text-base sm:text-2xl md:text-3xl font-light tracking-[0.22em] sm:tracking-[0.26em] uppercase text-[#E8C98A] text-glow-gold">
+        <h2 className="mt-0.5 sm:mt-1 font-serif-display text-base sm:text-2xl md:text-3xl font-light tracking-[0.22em] sm:tracking-[0.26em] pl-[0.22em] sm:pl-[0.26em] uppercase text-[#E8C98A] text-glow-gold">
           {secondaryTitle}
         </h2>
         <p className="mt-1.5 sm:mt-2.5 max-w-xs sm:max-w-md font-serif-display text-xs sm:text-base md:text-lg italic leading-snug sm:leading-relaxed text-[#FFF8F0]/88 text-glow-warm">

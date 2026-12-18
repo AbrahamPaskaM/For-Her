@@ -177,6 +177,10 @@ export default function ChristmasDecorations({ qualityPreset }) {
   const bellGeometry = useMemo(() => createBellGeometry(), []);
   const starGeometry = useMemo(() => createSmallStarGeometry(), []);
   const bellDummy = useMemo(() => new THREE.Object3D(), []);
+  const postMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#3c2f3e', roughness: 0.6, metalness: 0.4 }),
+    []
+  );
 
   useEffect(() => {
     const dummy = new THREE.Object3D();
@@ -237,8 +241,9 @@ export default function ChristmasDecorations({ qualityPreset }) {
       fairyMat.dispose();
       bellGeometry.dispose();
       starGeometry.dispose();
+      postMat.dispose();
     };
-  }, [fairyGeom, fairyMat, bellGeometry, starGeometry]);
+  }, [fairyGeom, fairyMat, bellGeometry, starGeometry, postMat]);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
@@ -246,8 +251,8 @@ export default function ChristmasDecorations({ qualityPreset }) {
       fairyMatRef.current.uniforms.uTime.value = t;
     }
 
-    // Gentle breeze sway on hanging bells
-    if (bellsRef.current) {
+    // Gentle breeze sway on hanging bells (skip per-frame matrix uploads on mobile low tier)
+    if (bellsRef.current && qualityPreset.tier !== 'low') {
       posts.forEach((p, i) => {
         bellDummy.position.set(p.x + Math.cos(p.rot) * 0.24, p.y + 1.18, p.z + Math.sin(p.rot) * 0.24);
         bellDummy.rotation.set(
@@ -278,7 +283,7 @@ export default function ChristmasDecorations({ qualityPreset }) {
 
       {/* Small Glowing Ornaments throughout the garden */}
       <instancedMesh ref={gardenOrnamentsRef} args={[undefined, undefined, ornamentCoords.length]}>
-        <sphereGeometry args={[1, 14, 14]} />
+        <sphereGeometry args={[1, 8, 8]} />
         <meshStandardMaterial
           roughness={0.22}
           metalness={0.62}
@@ -290,13 +295,11 @@ export default function ChristmasDecorations({ qualityPreset }) {
       {/* Slender Pine-Bronze Posts */}
       {posts.map((p, idx) => (
         <group key={idx} position={[p.x, p.y, p.z]} rotation={[0, p.rot, 0]}>
-          <mesh position={[0, 0.72, 0]}>
-            <cylinderGeometry args={[0.02, 0.026, 1.44, 8]} />
-            <meshStandardMaterial color="#3c2f3e" roughness={0.6} metalness={0.4} />
+          <mesh position={[0, 0.72, 0]} material={postMat}>
+            <cylinderGeometry args={[0.02, 0.026, 1.44, 6]} />
           </mesh>
-          <mesh position={[0.12, 1.36, 0]} rotation={[0, 0, -Math.PI * 0.35]}>
+          <mesh position={[0.12, 1.36, 0]} rotation={[0, 0, -Math.PI * 0.35]} material={postMat}>
             <cylinderGeometry args={[0.012, 0.015, 0.32, 6]} />
-            <meshStandardMaterial color="#3c2f3e" roughness={0.6} metalness={0.4} />
           </mesh>
         </group>
       ))}
@@ -325,7 +328,7 @@ export default function ChristmasDecorations({ qualityPreset }) {
 
       {/* Red Ribbons accenting posts */}
       <instancedMesh ref={ribbonsRef} args={[undefined, undefined, posts.length]}>
-        <torusKnotGeometry args={[0.068, 0.018, 24, 6, 2, 3]} />
+        <torusKnotGeometry args={[0.068, 0.018, 14, 5, 2, 3]} />
         <meshStandardMaterial
           color="#C83E52"
           emissive="#C83E52"

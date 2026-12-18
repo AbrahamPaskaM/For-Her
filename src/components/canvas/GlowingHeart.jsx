@@ -28,6 +28,7 @@ export default function GlowingHeart({
   const emitMatRef = useRef();
   const burstMatRef = useRef();
   const labelWrapRef = useRef();
+  const lastLabelState = useRef({ opacity: -1, scale: -1 });
   const [hovered, setHovered] = useState(false);
 
   const hoverLerpRef = useRef(0);
@@ -496,14 +497,24 @@ export default function GlowingHeart({
       burstMatRef.current.uniforms.uAge.value = t - explodeStartRef.current;
     }
 
-    // Smoothly fade in "I LOVE YOU" inside/below heart & hide if camera looks away
+    // Smoothly fade in "I LOVE YOU" inside/below heart & hide if camera looks away (throttled DOM writes for mobile FPS)
     if (labelWrapRef.current) {
       camera.getWorldDirection(camDirVec);
       toHeartVec.copy(HEART_WORLD_POS).sub(camera.position).normalize();
       const inFront = camDirVec.dot(toHeartVec) > 0.18 ? 1 : 0;
       const textFade = smoothstepJs(0.45, 0.95, formProgress) * inFront;
-      labelWrapRef.current.style.opacity = textFade.toFixed(3);
-      labelWrapRef.current.style.transform = `scale(${(1 + pulse * 0.035).toFixed(4)})`;
+      const prev = lastLabelState.current;
+      if (Math.abs(textFade - prev.opacity) > 0.02) {
+        prev.opacity = textFade;
+        labelWrapRef.current.style.opacity = textFade.toFixed(2);
+      }
+      if (qualityPreset.tier !== 'low') {
+        const sc = 1 + pulse * 0.032;
+        if (Math.abs(sc - prev.scale) > 0.004) {
+          prev.scale = sc;
+          labelWrapRef.current.style.transform = `scale(${sc.toFixed(3)})`;
+        }
+      }
     }
   });
 
@@ -544,7 +555,7 @@ export default function GlowingHeart({
           className="pointer-events-none select-none flex flex-col items-center text-center whitespace-nowrap transition-opacity duration-500"
           style={{ opacity: 0 }}
         >
-          <span className="font-serif-display text-sm sm:text-xl md:text-2xl lg:text-3xl font-medium tracking-[0.2em] sm:tracking-[0.28em] text-[#FFF8F0] text-glow-heart">
+          <span className="font-serif-display text-sm sm:text-xl md:text-2xl lg:text-3xl font-medium tracking-[0.2em] sm:tracking-[0.28em] pl-[0.2em] sm:pl-[0.28em] text-[#FFF8F0] text-glow-heart">
             {GARDEN_CONFIG.story.heartText.primary}
           </span>
           <span className="mt-0.5 sm:mt-1 font-serif-display text-[10px] sm:text-xs md:text-sm italic tracking-[0.08em] sm:tracking-[0.12em] text-[#E8C98A] text-glow-gold">

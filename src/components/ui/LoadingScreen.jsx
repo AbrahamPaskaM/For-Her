@@ -3,14 +3,14 @@ import { GARDEN_CONFIG } from '../../config/gardenConfig';
 export default function LoadingScreen({ visible }) {
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#211633] transition-opacity duration-1000 ease-out ${
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#211633] px-6 text-center transition-opacity duration-1000 ease-out ${
         visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
       aria-hidden={!visible}
     >
       <div className="pointer-events-none absolute h-72 w-72 rounded-full bg-[#C83E52]/18 blur-3xl animate-gentle-pulse" />
 
-      <div className="relative mb-7 flex h-24 w-24 items-center justify-center">
+      <div className="relative mb-6 flex h-24 w-24 items-center justify-center">
         <svg
           viewBox="0 0 120 120"
           className="h-24 w-24 drop-shadow-[0_0_24px_rgba(245,169,200,0.45)] animate-petal-unfold"
@@ -49,12 +49,14 @@ export default function LoadingScreen({ visible }) {
         </svg>
       </div>
 
-      <h1 className="font-serif-display text-2xl sm:text-3xl font-light italic tracking-wider text-[#FFF8F0] text-glow-warm">
-        {GARDEN_CONFIG.meta.loadingTitle}
-      </h1>
-      <p className="mt-2 font-sans-ui text-xs tracking-[0.25em] uppercase text-[#E8C98A]/75">
-        {GARDEN_CONFIG.meta.loadingSubtitle}
-      </p>
+      <div className="mx-auto flex max-w-xs sm:max-w-md flex-col items-center text-center">
+        <h1 className="w-full text-center font-serif-display text-2xl sm:text-3xl font-light tracking-[0.06em] pl-[0.06em] text-[#FFF8F0] text-glow-warm">
+          {GARDEN_CONFIG.meta.loadingTitle}
+        </h1>
+        <p className="mt-2.5 w-full text-center font-sans-ui text-[10px] sm:text-xs leading-relaxed tracking-[0.18em] sm:tracking-[0.22em] pl-[0.18em] sm:pl-[0.22em] uppercase text-[#E8C98A]/75">
+          {GARDEN_CONFIG.meta.loadingSubtitle}
+        </p>
+      </div>
     </div>
   );
 }

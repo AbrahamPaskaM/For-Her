@@ -437,7 +437,7 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
     <group>
       <group position={MOON_POS}>
         <mesh>
-          <sphereGeometry args={[8.2, 48, 48]} />
+          <sphereGeometry args={[8.2, 32, 32]} />
           <primitive object={moonMaterial} ref={moonMatRef} attach="material" />
         </mesh>
         <group ref={haloGroupRef}>

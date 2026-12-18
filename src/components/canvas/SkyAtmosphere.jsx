@@ -1,9 +1,9 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { GARDEN_CONFIG } from '../../config/gardenConfig';
 
-export default function SkyAtmosphere({ nightProgressRef }) {
+export default function SkyAtmosphere({ nightProgressRef, qualityPreset }) {
   const matRef = useRef();
 
   const material = useMemo(() => {
@@ -16,6 +16,7 @@ export default function SkyAtmosphere({ nightProgressRef }) {
       uniforms: {
         uTime: { value: 0 },
         uNightProgress: { value: 1 },
+        uHighQuality: { value: qualityPreset?.skyHighQuality ? 1.0 : 0.0 },
         uSunDir: { value: new THREE.Vector3(0.28, 0.14, -0.95).normalize() },
         uMoonDir: { value: new THREE.Vector3(-11.0, 31.5, -108.0).normalize() },
         uSunsetZenith: { value: new THREE.Color(s.zenith) },
@@ -38,6 +39,7 @@ export default function SkyAtmosphere({ nightProgressRef }) {
       fragmentShader: /* glsl */ `
         uniform float uTime;
         uniform float uNightProgress;
+        uniform float uHighQuality;
         uniform vec3 uSunDir;
         uniform vec3 uMoonDir;
 
@@ -68,13 +70,11 @@ export default function SkyAtmosphere({ nightProgressRef }) {
           );
         }
 
-        float fbm(vec2 p) {
-          float v = 0.0;
-          float a = 0.5;
-          for (int i = 0; i < 4; i++) {
-            v += a * noise(p);
-            p = p * 2.04 + vec2(13.1, 7.7);
-            a *= 0.5;
+        float fbmFast(vec2 p) {
+          float v = 0.52 * noise(p);
+          v += 0.30 * noise(p * 2.05 + vec2(13.1, 7.7));
+          if (uHighQuality > 0.5) {
+            v += 0.18 * noise(p * 4.15 + vec2(26.2, 15.4));
           }
           return v;
         }
@@ -84,7 +84,6 @@ export default function SkyAtmosphere({ nightProgressRef }) {
           float h = clamp(dir.y, -0.15, 1.0);
           float up = clamp(dir.y, 0.0, 1.0);
 
-          // Winter Dusk gradient
           vec3 sunsetCol = mix(uSunsetHorizon, uSunsetMid, smoothstep(0.0, 0.28, up));
           sunsetCol = mix(sunsetCol, uSunsetZenith, smoothstep(0.24, 0.85, up));
 
@@ -92,7 +91,6 @@ export default function SkyAtmosphere({ nightProgressRef }) {
           float sunHalo = pow(sunAlign, 5.0) * 0.38 + pow(sunAlign, 22.0) * 0.45;
           sunsetCol += vec3(0.96, 0.66, 0.78) * sunHalo * (1.0 - smoothstep(0.0, 0.65, uNightProgress));
 
-          // Deep Midnight Purple (#211633) + Navy Christmas Night gradient
           vec3 nightCol = mix(uNightHorizon, uNightMid, smoothstep(0.0, 0.28, up));
           nightCol = mix(nightCol, uNightZenith, smoothstep(0.24, 0.82, up));
 
@@ -100,40 +98,31 @@ export default function SkyAtmosphere({ nightProgressRef }) {
 
           if (dir.y > 0.01) {
             vec2 cloudUV = dir.xz / (dir.y + 0.18) * 1.2;
+            float baseNoise = fbmFast(cloudUV + vec2(uTime * 0.006, uTime * 0.002));
 
-            // Subtle flowing Christmas Aurora Borealis curtains
+            // Flowing Christmas Aurora curtains
             float auroraBand = smoothstep(0.06, 0.28, dir.y) * smoothstep(0.75, 0.28, dir.y);
-            float wave1 = sin(dir.x * 4.5 + uTime * 0.22 + fbm(cloudUV * 0.9) * 3.0);
+            float wave1 = sin(dir.x * 4.5 + uTime * 0.22 + baseNoise * 3.0);
             float wave2 = cos(dir.x * 7.2 - uTime * 0.16 + dir.z * 2.2);
-            float curtain = pow(clamp(0.5 + 0.5 * wave1, 0.0, 1.0), 2.5) * smoothstep(-0.3, 0.8, wave2);
-            float rays = fbm(vec2(dir.x * 6.0 + uTime * 0.06, dir.y * 2.4));
+            float curtain = pow(clamp(0.5 + 0.5 * wave1, 0.0, 1.0), 2.4) * smoothstep(-0.3, 0.8, wave2);
 
-            vec3 auroraPine = vec3(0.14, 0.55, 0.42);   // soft evergreen/mint aurora
-            vec3 auroraPink = vec3(0.96, 0.66, 0.78);   // romantic pink ribbon
-            vec3 auroraGold = vec3(0.91, 0.79, 0.54);   // faint champagne edge
-            vec3 auroraCol = mix(auroraPine, auroraPink, smoothstep(0.2, 0.8, rays));
-            auroraCol = mix(auroraCol, auroraGold, smoothstep(0.72, 0.95, rays) * 0.4);
+            vec3 auroraPine = vec3(0.14, 0.55, 0.42);
+            vec3 auroraPink = vec3(0.96, 0.66, 0.78);
+            vec3 auroraCol = mix(auroraPine, auroraPink, smoothstep(0.25, 0.78, baseNoise));
 
-            skyCol += auroraCol * curtain * auroraBand * 0.34 * smoothstep(0.25, 0.9, uNightProgress);
+            skyCol += auroraCol * curtain * auroraBand * 0.33 * smoothstep(0.25, 0.9, uNightProgress);
 
-            // Soft winter clouds lit gently by moon & dusk
-            float n1 = fbm(cloudUV + vec2(uTime * 0.007, uTime * 0.003));
-            float n2 = fbm(cloudUV * 2.1 - vec2(uTime * 0.004, 0.0));
-            float cloudMask = smoothstep(0.46, 0.82, n1 * 0.65 + n2 * 0.35) * smoothstep(0.02, 0.22, dir.y);
-
+            // Soft winter clouds
+            float cloudMask = smoothstep(0.46, 0.82, baseNoise) * smoothstep(0.02, 0.22, dir.y);
             vec3 duskCloud = mix(vec3(0.84, 0.52, 0.65), vec3(0.96, 0.78, 0.74), pow(sunAlign, 2.0));
-            vec3 nightCloud = mix(vec3(0.15, 0.10, 0.25), vec3(0.28, 0.19, 0.38), n2);
-            vec3 cloudColor = mix(duskCloud, nightCloud, uNightProgress);
-
-            skyCol = mix(skyCol, cloudColor, cloudMask * mix(0.42, 0.34, uNightProgress));
+            vec3 nightCloud = mix(vec3(0.15, 0.10, 0.25), vec3(0.28, 0.19, 0.38), baseNoise);
+            skyCol = mix(skyCol, mix(duskCloud, nightCloud, uNightProgress), cloudMask * mix(0.4, 0.32, uNightProgress));
 
             // Subtle celestial stardust ribbon
             float band = exp(-pow((dir.x * 0.65 - dir.y * 0.55 + 0.08) * 3.4, 2.0));
-            float dust = fbm(cloudUV * 2.8 + 4.2);
-            skyCol += vec3(0.24, 0.16, 0.38) * band * dust * uNightProgress * 0.32;
+            skyCol += vec3(0.22, 0.15, 0.36) * band * baseNoise * uNightProgress * 0.28;
           }
 
-          // Moon atmospheric corona
           float moonAlign = max(dot(dir, normalize(uMoonDir)), 0.0);
           skyCol += vec3(0.78, 0.70, 1.0) * pow(moonAlign, 9.0) * 0.24 * uNightProgress;
 
@@ -147,6 +136,12 @@ export default function SkyAtmosphere({ nightProgressRef }) {
     });
   }, []);
 
+  useEffect(() => {
+    if (matRef.current) {
+      matRef.current.uniforms.uHighQuality.value = qualityPreset?.skyHighQuality ? 1.0 : 0.0;
+    }
+  }, [qualityPreset?.skyHighQuality]);
+
   useFrame(({ clock }) => {
     if (matRef.current) {
       matRef.current.uniforms.uTime.value = clock.elapsedTime;
@@ -156,7 +151,7 @@ export default function SkyAtmosphere({ nightProgressRef }) {
 
   return (
     <mesh>
-      <sphereGeometry args={[260, 48, 32]} />
+      <sphereGeometry args={[260, 32, 20]} />
       <primitive object={material} ref={matRef} attach="material" />
     </mesh>
   );

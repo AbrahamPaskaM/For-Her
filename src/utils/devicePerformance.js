@@ -37,6 +37,8 @@ export const QUALITY_PRESETS = {
     tier: 'high',
     label: 'High',
     dpr: [1, 2],
+    terrainSegments: 128,
+    skyHighQuality: true,
     flowers: {
       rose: 950,
       tulip: 1050,
@@ -58,7 +60,9 @@ export const QUALITY_PRESETS = {
   medium: {
     tier: 'medium',
     label: 'Balanced',
-    dpr: [1, 1.5],
+    dpr: [1, 1.4],
+    terrainSegments: 96,
+    skyHighQuality: true,
     flowers: {
       rose: 540,
       tulip: 620,
@@ -80,24 +84,26 @@ export const QUALITY_PRESETS = {
   low: {
     tier: 'low',
     label: 'Mobile / Eco',
-    dpr: [1, 1.25],
+    dpr: [1, 1],
+    terrainSegments: 64,
+    skyHighQuality: false,
     flowers: {
-      rose: 240,
-      tulip: 270,
-      cosmos: 290,
-      daisy: 290,
-      lavender: 190,
+      rose: 165,
+      tulip: 185,
+      cosmos: 195,
+      daisy: 195,
+      lavender: 120,
     },
-    grassCount: 7800,
-    starCount: 1500,
-    snowCount: 650,
-    fireflyCount: 80,
-    pollenCount: 85,
-    fairyLightsCount: 95,
-    treeLightsCount: 100,
-    heartNodes: 280,
-    burstCount: 540,
-    postprocessing: 'minimal',
+    grassCount: 4400,
+    starCount: 950,
+    snowCount: 420,
+    fireflyCount: 48,
+    pollenCount: 48,
+    fairyLightsCount: 72,
+    treeLightsCount: 85,
+    heartNodes: 220,
+    burstCount: 380,
+    postprocessing: 'none',
   },
 };
 
@@ -105,7 +111,8 @@ export function detectQualityTier(webglInfo) {
   if (typeof window === 'undefined') return 'medium';
 
   const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  const isSmallScreen = window.innerWidth < 768;
+  const minDim = Math.min(window.innerWidth, window.innerHeight);
+  const isMobileViewport = minDim < 768 || window.innerWidth < 768;
   const cores = navigator.hardwareConcurrency || 4;
   const memory = navigator.deviceMemory || 8;
   const renderer = (webglInfo?.renderer || '').toLowerCase();
@@ -113,7 +120,7 @@ export function detectQualityTier(webglInfo) {
   const isSoftwareOrLowGPU =
     /swiftshader|llvmpipe|software|mali-4|adreno \(tm\) 5|intel\(r\) hd graphics 4/i.test(renderer);
 
-  if (isSmallScreen || isCoarsePointer || isSoftwareOrLowGPU || memory <= 2 || cores <= 2) {
+  if (isMobileViewport || isCoarsePointer || isSoftwareOrLowGPU || memory <= 2 || cores <= 2) {
     return 'low';
   }
 

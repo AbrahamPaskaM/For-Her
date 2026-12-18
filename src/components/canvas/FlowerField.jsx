@@ -76,15 +76,14 @@ const FlowerField = forwardRef(function FlowerField(
       const positions = []; // lightweight lookup for proximity ground clicks
 
       for (let i = 0; i < count; i++) {
-        // 58% dense foreground/mid-field around camera journey, 42% sweeping horizon meadow
-        const isForeground = i < count * 0.58;
+        const fgRatio = qualityPreset.tier === 'low' ? 0.74 : 0.58;
+        const isForeground = i < count * fgRatio;
         let x;
         let z;
 
         if (isForeground) {
-          // Dense romantic drifts along [-20, 20] x [-28, 30]
-          x = (rng() - 0.5) * 40;
-          z = -28 + rng() * 58;
+          x = (rng() - 0.5) * (qualityPreset.tier === 'low' ? 30 : 40);
+          z = -26 + rng() * 54;
           // Push flowers just slightly off the exact lens center track so none block camera directly
           if (Math.abs(x) < 0.72 && z > -2 && z < 26) {
             x += (x >= 0 ? 1 : -1) * (0.72 + rng() * 0.45);

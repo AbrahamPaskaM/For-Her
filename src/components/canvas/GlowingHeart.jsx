@@ -1,17 +1,55 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import { mulberry32 } from '../../utils/noise';
 
 // Center-right sky position cleanly separated from Moon (upper center-right) and upper-center typography
 export const HEART_WORLD_POS = new THREE.Vector3(2.4, 11.2, -50);
 
-function sampleHeartPoint(t, scale = 0.265) {
+const HEART_SCALE = 0.265;
+const HEART_CLICK_TEXT_DURATION = 4.4;
+
+function sampleHeartPoint(t, scale = HEART_SCALE) {
   const s = Math.sin(t);
   const c = Math.cos(t);
   const x = 16 * s * s * s;
   const y = 13 * c - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
   return [x * scale, y * scale];
+}
+
+/**
+ * Generates an arc-length-uniform parameter table for the 2D parametric heart curve
+ * so particles are evenly spaced instead of bunching at the top cleft and bottom tip.
+ */
+function buildArcLengthTable(samples = 512) {
+  const ts = new Float32Array(samples + 1);
+  const cumLen = new Float32Array(samples + 1);
+  let prev = sampleHeartPoint(0, 1);
+
+  for (let i = 1; i <= samples; i++) {
+    const t = (i / samples) * Math.PI * 2;
+    const curr = sampleHeartPoint(t, 1);
+    ts[i] = t;
+    cumLen[i] = cumLen[i - 1] + Math.hypot(curr[0] - prev[0], curr[1] - prev[1]);
+    prev = curr;
+  }
+
+  const totalLen = cumLen[samples];
+  return (fraction) => {
+    const target = ((fraction % 1) + 1) % 1 * totalLen;
+    let lo = 0;
+    let hi = samples;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cumLen[mid] < target) lo = mid + 1;
+      else hi = mid;
+    }
+    const i0 = Math.max(0, lo - 1);
+    const span = cumLen[lo] - cumLen[i0] || 1;
+    const alpha = (target - cumLen[i0]) / span;
+    return ts[i0] + (ts[lo] - ts[i0]) * alpha;
+  };
 }
 
 export default function GlowingHeart({
@@ -25,11 +63,15 @@ export default function GlowingHeart({
   const auraMatRef = useRef();
   const auraMeshRef = useRef();
   const burstMatRef = useRef();
+  const loveLabelRef = useRef();
+  const lastLabelOpacityRef = useRef(-1);
   const [hovered, setHovered] = useState(false);
 
   const hoverLerpRef = useRef(0);
   const explodeStartRef = useRef(-999);
   const currentTimeRef = useRef(0);
+  const camDirVec = useMemo(() => new THREE.Vector3(), []);
+  const toHeartVec = useMemo(() => new THREE.Vector3(), []);
 
   useEffect(() => {
     document.body.style.cursor = hovered ? 'pointer' : 'auto';
@@ -38,80 +80,78 @@ export default function GlowingHeart({
     };
   }, [hovered]);
 
-  // Mathematically accurate 3-layer heart:
-  // 1) Continuous parametric heart outline (always recognizable!)
-  // 2) Subtle inner heart contour particles
-  // 3) Small secondary particles orbiting cleanly around the outer perimeter
+  // Stable base particle array along the mathematically defined 2D heart curve:
+  // - 68% arc-length-uniform crisp outline (continuously visible)
+  // - 18% subtle inner heart contour particles
+  // - 14% secondary particles orbiting along the outer heart curve in GLSL
   const heartGeom = useMemo(() => {
     const count = qualityPreset.heartNodes;
     const rng = mulberry32(9911);
+    const getArcT = buildArcLengthTable(512);
+
     const positions = new Float32Array(count * 3);
     const scatterDirs = new Float32Array(count * 3);
-    const formOffsets = new Float32Array(count * 3);
-    const seeds = new Float32Array(count * 4); // x: phase/paramT, y: size, z: hueMix, w: role (0=inner, 0.5=orbit, 1=outline)
+    const seeds = new Float32Array(count * 4); // x: paramT, y: size, z: hueMix, w: role (0=inner, 0.5=orbit, 1=outline)
 
     const outlineEnd = Math.floor(count * 0.68);
     const innerEnd = Math.floor(count * 0.86);
 
     for (let i = 0; i < count; i++) {
       let role = 1.0;
+      let paramT = 0;
       let hx = 0;
       let hy = 0;
       let hz = 0;
-      let paramT = 0;
 
       if (i < outlineEnd) {
-        role = 1.0; // Crisp continuous parametric outline
-        paramT = (i / outlineEnd) * Math.PI * 2;
-        const [px, py] = sampleHeartPoint(paramT, 0.265);
+        role = 1.0;
+        paramT = getArcT(i / outlineEnd);
+        const [px, py] = sampleHeartPoint(paramT, HEART_SCALE);
         hx = px;
         hy = py;
-        hz = (rng() - 0.5) * 0.12;
+        hz = (rng() - 0.5) * 0.08;
       } else if (i < innerEnd) {
-        role = 0.0; // Delicate inner heart contour fill (keeps shape clear)
-        paramT = rng() * Math.PI * 2;
-        const [px, py] = sampleHeartPoint(paramT, 0.14 + Math.sqrt(rng()) * 0.105);
+        role = 0.0;
+        const innerIdx = i - outlineEnd;
+        const innerCount = Math.max(1, innerEnd - outlineEnd);
+        paramT = getArcT((innerIdx / innerCount) + 0.013);
+        const innerScale = HEART_SCALE * (0.58 + (innerIdx % 3) * 0.11);
+        const [px, py] = sampleHeartPoint(paramT, innerScale);
         hx = px;
         hy = py;
-        hz = (rng() - 0.5) * 0.45;
+        hz = (rng() - 0.5) * 0.25;
       } else {
-        role = 0.5; // Secondary small particles orbiting gently outside perimeter
-        paramT = ((i - innerEnd) / Math.max(1, count - innerEnd)) * Math.PI * 2;
-        const [px, py] = sampleHeartPoint(paramT, 0.315 + rng() * 0.035);
+        role = 0.5;
+        const orbIdx = i - innerEnd;
+        const orbCount = Math.max(1, count - innerEnd);
+        paramT = (orbIdx / orbCount) * Math.PI * 2;
+        const [px, py] = sampleHeartPoint(paramT, HEART_SCALE * 1.15);
         hx = px;
         hy = py;
-        hz = (rng() - 0.5) * 0.9;
+        hz = 0;
       }
 
       positions[i * 3] = hx;
       positions[i * 3 + 1] = hy;
       positions[i * 3 + 2] = hz;
 
-      // Gentle expanded heart-shaped starting mist (so heart remains recognizable even while forming!)
-      const mistScale = 1.42 + rng() * 0.28;
-      formOffsets[i * 3] = hx * mistScale + (rng() - 0.5) * 0.8;
-      formOffsets[i * 3 + 1] = hy * mistScale + (rng() - 0.5) * 0.8;
-      formOffsets[i * 3 + 2] = hz + (rng() - 0.5) * 1.8;
-
-      // Controlled outward burst direction along the heart's own radial outward vector
+      // Controlled outward radial scatter vector on click (never breaks heart shape)
       const len = Math.hypot(hx, hy) || 1;
       const nx = hx / len;
       const ny = hy / len;
-      // Keep outline particles close (~0.6..1.1m) so outline stays visible; inner/orbit scatter further (2.0..3.6m)
-      const burstDist = role > 0.8 ? 0.55 + rng() * 0.55 : 2.0 + rng() * 1.8;
-      scatterDirs[i * 3] = nx * burstDist + (rng() - 0.5) * 0.45;
-      scatterDirs[i * 3 + 1] = ny * burstDist + (rng() - 0.5) * 0.45;
-      scatterDirs[i * 3 + 2] = (rng() - 0.5) * 1.2;
+      const radius = role > 0.8 ? 0.35 + rng() * 0.35 : 1.1 + rng() * 1.2;
+      scatterDirs[i * 3] = nx * radius;
+      scatterDirs[i * 3 + 1] = ny * radius;
+      scatterDirs[i * 3 + 2] = (rng() - 0.5) * 0.6;
 
       seeds[i * 4] = paramT;
-      seeds[i * 4 + 1] = role > 0.8 ? 1.12 + rng() * 0.28 : role > 0.3 ? 0.72 + rng() * 0.3 : 0.68 + rng() * 0.28;
+      seeds[i * 4 + 1] = role > 0.8 ? 1.15 + rng() * 0.25 : role > 0.3 ? 0.72 + rng() * 0.22 : 0.7 + rng() * 0.25;
       seeds[i * 4 + 2] = rng();
       seeds[i * 4 + 3] = role;
     }
 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    g.setAttribute('aFormOffset', new THREE.BufferAttribute(formOffsets, 3));
     g.setAttribute('aScatterDir', new THREE.BufferAttribute(scatterDirs, 3));
     g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
     return g;
@@ -133,7 +173,6 @@ export default function GlowingHeart({
           uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
         },
         vertexShader: /* glsl */ `
-          attribute vec3 aFormOffset;
           attribute vec3 aScatterDir;
           attribute vec4 aSeed;
 
@@ -154,48 +193,53 @@ export default function GlowingHeart({
             vHue = aSeed.z;
             vRole = aSeed.w;
 
-            float delay = aSeed.z * 0.24;
-            float f = smoothstep(delay, 1.0, uFormProgress);
+            // Gentle formation converges from a slightly expanded exact heart (1.22x -> 1.0x)
+            float f = smoothstep(aSeed.z * 0.18, 1.0, uFormProgress);
             float easeF = 1.0 - pow(1.0 - f, 3.0);
+            float formScale = mix(1.22, 1.0, easeF);
 
-            // Click pulse & smooth outward-then-reconstruct envelope
+            // Click pulse & smooth controlled scatter-then-reconstruct envelope
             float clickExpand = 0.0;
             float explodeEnv = 0.0;
-            if (uExplodeAge >= 0.0 && uExplodeAge < 3.4) {
-              clickExpand = sin(min(uExplodeAge / 0.45, 1.0) * 3.14159) * 0.09;
-              float outPhase = smoothstep(0.05, 0.85, uExplodeAge);
-              float returnPhase = smoothstep(1.05, 3.3, uExplodeAge);
+            if (uExplodeAge >= 0.0 && uExplodeAge < 3.6) {
+              clickExpand = sin(min(uExplodeAge / 0.5, 1.0) * 3.14159) * 0.11;
+              float outPhase = smoothstep(0.04, 0.72, uExplodeAge);
+              float returnPhase = smoothstep(0.95, 3.4, uExplodeAge);
               explodeEnv = outPhase * (1.0 - returnPhase);
             }
 
-            float beat = 1.0 + uPulse * 0.048 + uHover * 0.045 + clickExpand;
-            vec3 targetPos = position * beat;
+            float beat = (1.0 + uPulse * 0.05 + uHover * 0.045 + clickExpand) * formScale;
+            vec3 pos;
 
-            // Secondary particles gently orbit around the heart along its perimeter tangent
             if (vRole > 0.35 && vRole < 0.7) {
-              float orb = uTime * (0.55 + aSeed.z * 0.3) + aSeed.x;
-              vec2 tang = normalize(vec2(-position.y, position.x) + vec2(0.0001));
-              targetPos.xy += tang * sin(orb) * 0.42;
-              targetPos.z += cos(orb) * 0.42;
+              // Secondary particles continuously orbit along the exact 2D parametric heart curve
+              float ot = aSeed.x + uTime * (0.26 + aSeed.z * 0.12);
+              float os = sin(ot);
+              float oc = cos(ot);
+              float ox = 16.0 * os * os * os;
+              float oy = 13.0 * oc - 5.0 * cos(2.0 * ot) - 2.0 * cos(3.0 * ot) - cos(4.0 * ot);
+              float oScale = 0.265 * (1.14 + 0.04 * sin(uTime * 0.9 + aSeed.x * 2.0));
+              pos = vec3(ox * oScale, oy * oScale, sin(ot * 2.0 + uTime * 0.5) * 0.28) * beat;
             } else {
-              // Very subtle micro-shimmer (max 0.025m) so heart outline stays razor-crisp
-              targetPos.x += sin(uTime * 1.4 + aSeed.x * 3.0) * 0.022;
-              targetPos.y += cos(uTime * 1.3 + aSeed.x * 3.0) * 0.022;
+              // Stable base position with tiny controlled shimmer (max 0.018m)
+              pos = position * beat;
+              pos.x += sin(uTime * 1.4 + aSeed.x * 3.0) * 0.018;
+              pos.y += cos(uTime * 1.25 + aSeed.x * 3.0) * 0.018;
             }
-
-            vec3 pos = mix(aFormOffset, targetPos, easeF);
 
             if (explodeEnv > 0.001) {
               pos += aScatterDir * explodeEnv;
             }
 
             vEnergy = explodeEnv;
-            float twinkle = 0.78 + 0.22 * sin(uTime * 2.2 + aSeed.x * 4.0);
-            float roleAlpha = vRole > 0.8 ? 0.95 : (vRole > 0.3 ? 0.56 : 0.36);
-            vAlpha = uVisibility * smoothstep(0.02, 0.25, uFormProgress) * twinkle * roleAlpha;
+            float twinkle = 0.8 + 0.2 * sin(uTime * 2.1 + aSeed.x * 4.0);
+            float roleAlpha = vRole > 0.8 ? 0.96 : (vRole > 0.3 ? 0.58 : 0.40);
+            // Keep outline softly visible even before full formation so heart never disappears
+            float formAlpha = mix(0.28, 1.0, easeF);
+            vAlpha = uVisibility * formAlpha * twinkle * roleAlpha;
 
             vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-            float rawSize = aSeed.y * uPixelRatio * (106.0 / max(-mv.z, 1.0)) * (0.92 + uHover * 0.18 + uPulse * 0.06 + explodeEnv * 0.14);
+            float rawSize = aSeed.y * uPixelRatio * (108.0 / max(-mv.z, 1.0)) * (0.94 + uHover * 0.16 + uPulse * 0.06 + explodeEnv * 0.14);
             gl_PointSize = clamp(rawSize, 2.0, 9.5);
             gl_Position = projectionMatrix * mv;
           }
@@ -214,21 +258,21 @@ export default function GlowingHeart({
             float core = exp(-d * d * 34.0);
             float halo = exp(-d * 6.0) * 0.28;
 
-            vec3 pink = vec3(0.85, 0.55, 0.67);     // #D98BAA
-            vec3 gold = vec3(0.91, 0.79, 0.54);     // #E8C98A
+            vec3 pink = vec3(0.86, 0.55, 0.68);      // #D98BAA
+            vec3 gold = vec3(0.91, 0.79, 0.54);      // #E8C98A
             vec3 warmWhite = vec3(1.0, 0.976, 0.949); // #FFF9F2
 
-            vec3 col = vHue < 0.45 ? mix(pink, warmWhite, vHue / 0.45 * 0.35) : mix(pink, gold, (vHue - 0.45) / 0.55);
-            col = mix(col, warmWhite, core * (0.4 + vRole * 0.18 + vEnergy * 0.15));
+            vec3 col = vHue < 0.48 ? mix(pink, warmWhite, (vHue / 0.48) * 0.32) : mix(pink, gold, (vHue - 0.48) / 0.52);
+            col = mix(col, warmWhite, core * (0.38 + vRole * 0.18 + vEnergy * 0.14));
 
-            gl_FragColor = vec4(col * (0.85 + vRole * 0.16 + vEnergy * 0.18), (core + halo) * vAlpha);
+            gl_FragColor = vec4(col * (0.86 + vRole * 0.16 + vEnergy * 0.16), (core + halo) * vAlpha);
           }
         `,
       }),
     []
   );
 
-  // Subtle soft aura behind heart
+  // Subtle pink & champagne-gold soft aura behind heart
   const auraMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -256,7 +300,7 @@ export default function GlowingHeart({
           void main() {
             float d = length(vUv - 0.5) * 2.0;
             float glow = exp(-d * d * 5.2) * (0.11 + uHover * 0.08 + uPulse * 0.03);
-            vec3 col = mix(vec3(0.85, 0.55, 0.67), vec3(0.91, 0.79, 0.54), d * 0.55);
+            vec3 col = mix(vec3(0.86, 0.55, 0.68), vec3(0.91, 0.79, 0.54), d * 0.55);
             gl_FragColor = vec4(col * glow * uVisibility, glow * uVisibility * smoothstep(1.0, 0.18, d));
           }
         `,
@@ -268,25 +312,26 @@ export default function GlowingHeart({
   const burstGeom = useMemo(() => {
     const count = qualityPreset.burstCount;
     const rng = mulberry32(5523);
+    const getArcT = buildArcLengthTable(256);
     const positions = new Float32Array(count * 3);
     const velocities = new Float32Array(count * 3);
     const seeds = new Float32Array(count * 3);
 
     for (let i = 0; i < count; i++) {
-      const t = rng() * Math.PI * 2;
-      const [hx, hy] = sampleHeartPoint(t, 0.265);
+      const t = getArcT(rng());
+      const [hx, hy] = sampleHeartPoint(t, HEART_SCALE);
       positions[i * 3] = hx;
       positions[i * 3 + 1] = hy;
-      positions[i * 3 + 2] = (rng() - 0.5) * 0.4;
+      positions[i * 3 + 2] = (rng() - 0.5) * 0.3;
 
       const len = Math.hypot(hx, hy) || 1;
-      const speed = 2.2 + rng() * 3.8;
-      velocities[i * 3] = (hx / len) * speed + (rng() - 0.5) * 1.4;
-      velocities[i * 3 + 1] = (hy / len) * speed + (rng() - 0.5) * 1.4 + 0.5;
-      velocities[i * 3 + 2] = (rng() - 0.5) * 2.2;
+      const speed = 1.8 + rng() * 2.9;
+      velocities[i * 3] = (hx / len) * speed + (rng() - 0.5) * 0.9;
+      velocities[i * 3 + 1] = (hy / len) * speed + (rng() - 0.5) * 0.9 + 0.35;
+      velocities[i * 3 + 2] = (rng() - 0.5) * 1.4;
 
       seeds[i * 3] = rng();
-      seeds[i * 3 + 1] = 0.65 + rng() * 0.7;
+      seeds[i * 3 + 1] = 0.6 + rng() * 0.65;
       seeds[i * 3 + 2] = rng() * Math.PI * 2;
     }
 
@@ -305,7 +350,7 @@ export default function GlowingHeart({
         blending: THREE.AdditiveBlending,
         uniforms: {
           uAge: { value: 99.0 },
-          uDuration: { value: 2.8 },
+          uDuration: { value: 2.6 },
           uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
         },
         vertexShader: /* glsl */ `
@@ -329,17 +374,17 @@ export default function GlowingHeart({
               return;
             }
 
-            float drag = 1.0 - exp(-uAge * 1.85);
+            float drag = 1.0 - exp(-uAge * 1.9);
             vec3 pos = position + aVelocity * drag;
-            pos.y -= 0.25 * uAge * uAge * 0.25;
+            pos.y -= 0.2 * uAge * uAge * 0.22;
 
-            float twinkle = 0.7 + 0.3 * sin(uAge * 7.5 + aSeed.z * 5.0);
+            float twinkle = 0.72 + 0.28 * sin(uAge * 7.5 + aSeed.z * 5.0);
             float fadeIn = smoothstep(0.0, 0.08, progress);
             float fadeOut = 1.0 - smoothstep(0.35, 1.0, progress);
-            vAlpha = fadeIn * fadeOut * twinkle * 0.65;
+            vAlpha = fadeIn * fadeOut * twinkle * 0.62;
 
             vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-            gl_PointSize = clamp(aSeed.y * uPixelRatio * (98.0 / max(-mv.z, 1.0)) * (1.05 - progress * 0.4), 1.5, 8.0);
+            gl_PointSize = clamp(aSeed.y * uPixelRatio * (96.0 / max(-mv.z, 1.0)) * (1.05 - progress * 0.4), 1.5, 7.5);
             gl_Position = projectionMatrix * mv;
           }
         `,
@@ -353,8 +398,8 @@ export default function GlowingHeart({
             if (d > 0.5) discard;
 
             float core = exp(-d * d * 30.0);
-            float halo = exp(-d * 5.8) * 0.26;
-            vec3 pink = vec3(0.85, 0.55, 0.67);
+            float halo = exp(-d * 5.8) * 0.25;
+            vec3 pink = vec3(0.86, 0.55, 0.68);
             vec3 gold = vec3(0.91, 0.79, 0.54);
             vec3 ivory = vec3(1.0, 0.976, 0.949);
             vec3 col = mix(mix(pink, gold, vHue), ivory, core * 0.32);
@@ -382,7 +427,8 @@ export default function GlowingHeart({
     currentTimeRef.current = t;
 
     const formProgress = heartFormProgressRef?.current ?? 1.0;
-    const visibility = 0.55 + 0.45 * Math.max(nightProgressRef.current, 0.35);
+    const visibility = 0.6 + 0.4 * Math.max(nightProgressRef.current, 0.35);
+    const explodeAge = t - explodeStartRef.current;
 
     hoverLerpRef.current = THREE.MathUtils.lerp(hoverLerpRef.current, hovered ? 1 : 0, dt * 6.0);
 
@@ -392,9 +438,9 @@ export default function GlowingHeart({
       0.58 * Math.exp(-Math.pow((beatCycle - 0.3) * 14, 2));
 
     if (groupRef.current) {
-      groupRef.current.position.y = HEART_WORLD_POS.y + Math.sin(t * 0.75) * 0.22;
-      // Keep heart facing gently toward meadow/camera with minimal yaw sway so silhouette stays clear
-      groupRef.current.rotation.y = Math.sin(t * 0.28) * 0.06;
+      groupRef.current.position.y = HEART_WORLD_POS.y + Math.sin(t * 0.72) * 0.18;
+      // Minimal yaw keeps the 2D heart silhouette unmistakably clear at all times
+      groupRef.current.rotation.y = Math.sin(t * 0.25) * 0.04;
     }
 
     if (auraMeshRef.current) {
@@ -404,27 +450,43 @@ export default function GlowingHeart({
     if (heartMatRef.current) {
       heartMatRef.current.uniforms.uTime.value = t;
       heartMatRef.current.uniforms.uFormProgress.value = formProgress;
-      heartMatRef.current.uniforms.uExplodeAge.value = t - explodeStartRef.current;
+      heartMatRef.current.uniforms.uExplodeAge.value = explodeAge;
       heartMatRef.current.uniforms.uVisibility.value = visibility;
       heartMatRef.current.uniforms.uHover.value = hoverLerpRef.current;
       heartMatRef.current.uniforms.uPulse.value = pulse;
     }
 
     if (auraMatRef.current) {
-      auraMatRef.current.uniforms.uVisibility.value = visibility * formProgress;
+      auraMatRef.current.uniforms.uVisibility.value = visibility * Math.max(0.35, formProgress);
       auraMatRef.current.uniforms.uHover.value = hoverLerpRef.current;
       auraMatRef.current.uniforms.uPulse.value = pulse;
     }
 
     if (burstMatRef.current) {
-      burstMatRef.current.uniforms.uAge.value = t - explodeStartRef.current;
+      burstMatRef.current.uniforms.uAge.value = explodeAge;
+    }
+
+    // Display "I LOVE YOU" beneath the heart smoothly after click
+    if (loveLabelRef.current) {
+      let labelAlpha = 0;
+      if (explodeAge >= 0 && explodeAge < HEART_CLICK_TEXT_DURATION) {
+        const fadeIn = Math.min(1, explodeAge / 0.45);
+        const fadeOut = 1 - THREE.MathUtils.smoothstep(explodeAge, HEART_CLICK_TEXT_DURATION - 1.1, HEART_CLICK_TEXT_DURATION);
+        camera.getWorldDirection(camDirVec);
+        toHeartVec.copy(HEART_WORLD_POS).sub(camera.position).normalize();
+        const inFront = camDirVec.dot(toHeartVec) > 0.15 ? 1 : 0;
+        labelAlpha = fadeIn * fadeOut * inFront;
+      }
+      if (Math.abs(labelAlpha - lastLabelOpacityRef.current) > 0.02) {
+        lastLabelOpacityRef.current = labelAlpha;
+        loveLabelRef.current.style.opacity = labelAlpha.toFixed(2);
+      }
     }
   });
 
   const handleHeartClick = (e) => {
     e.stopPropagation();
     if (e.delta > 8) return;
-    if ((heartFormProgressRef?.current ?? 1) < 0.35) return;
     explodeStartRef.current = currentTimeRef.current;
     onHeartExplode?.();
   };
@@ -439,6 +501,24 @@ export default function GlowingHeart({
         <planeGeometry args={[15, 15]} />
         <primitive object={auraMat} ref={auraMatRef} attach="material" />
       </mesh>
+
+      {/* "I LOVE YOU" revealed smoothly beneath the heart when clicked */}
+      <Html
+        position={[0, -5.2, 0]}
+        center
+        pointerEvents="none"
+        zIndexRange={[18, 0]}
+      >
+        <div
+          ref={loveLabelRef}
+          className="pointer-events-none select-none whitespace-nowrap text-center"
+          style={{ opacity: 0 }}
+        >
+          <span className="font-serif-display text-sm sm:text-lg md:text-xl font-medium tracking-[0.26em] pl-[0.26em] text-[#FFF9F2] text-glow-heart">
+            I LOVE YOU
+          </span>
+        </div>
+      </Html>
 
       <mesh
         onPointerOver={(e) => {

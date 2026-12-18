@@ -94,13 +94,13 @@ const FlowerField = forwardRef(function FlowerField(
           z = -98 + rng() * 142;
         }
 
-        // Leave a subtle natural clearing right beneath the Christmas tree & gift boxes (-6.2, -22.5)
-        const treeDx = x - -6.2;
+        // Leave a subtle natural clearing right beneath the Christmas tree & gift boxes (-4.8, -22.5)
+        const treeDx = x - -4.8;
         const treeDz = z - -22.5;
         const treeDist = Math.hypot(treeDx, treeDz);
         if (treeDist < 3.4) {
           const pushAngle = Math.atan2(treeDz, treeDx) || rng() * Math.PI * 2;
-          x = -6.2 + Math.cos(pushAngle) * (3.4 + rng() * 1.6);
+          x = -4.8 + Math.cos(pushAngle) * (3.4 + rng() * 1.6);
           z = -22.5 + Math.sin(pushAngle) * (3.4 + rng() * 1.6);
         }
 

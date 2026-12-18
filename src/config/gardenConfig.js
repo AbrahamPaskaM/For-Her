@@ -59,8 +59,7 @@ export const GARDEN_CONFIG = {
   ui: {
     desktopHint:
       'Drag to look · Hover petals · Click any flower to bloom · Click the glowing heart',
-    mobileHint:
-      'Touch & drag to look · Tap flowers to bloom · Tap the glowing heart',
+    mobileHint: 'Drag to look · Tap flowers or heart',
     cinematicBadge: 'Cinematic Mode',
     exploreBadge: 'Free Exploration',
   },

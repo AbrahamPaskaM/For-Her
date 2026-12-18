@@ -19,7 +19,7 @@ export default function CameraRig({
   onSceneChange,
   onDayNightSync,
 }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, size } = useThree();
 
   const timelineRef = useRef(null);
   const manualTweenRef = useRef(null);
@@ -55,12 +55,12 @@ export default function CameraRig({
     ];
 
     const lookPoints = [
-      new THREE.Vector3(-0.6, 6.8, -32.0),
-      new THREE.Vector3(-1.2, 6.5, -34.0),
-      new THREE.Vector3(-1.8, 6.4, -36.0),
-      new THREE.Vector3(-1.1, 7.6, -42.0),
-      new THREE.Vector3(0.8, 9.6, -48.0),
-      new THREE.Vector3(1.4, 10.6, -52.0),
+      new THREE.Vector3(-0.9, 6.4, -32.0),
+      new THREE.Vector3(-1.3, 6.3, -34.0),
+      new THREE.Vector3(-1.6, 6.4, -36.0),
+      new THREE.Vector3(-1.0, 7.6, -42.0),
+      new THREE.Vector3(0.2, 9.6, -48.0),
+      new THREE.Vector3(0.7, 10.6, -52.0),
     ];
 
     return {
@@ -210,7 +210,7 @@ export default function CameraRig({
       lastPointer.current.x = e.clientX;
       lastPointer.current.y = e.clientY;
 
-      const sensitivity = 0.0032;
+      const sensitivity = e.pointerType === 'touch' ? 0.0046 : 0.0032;
       if (cinematicMode) {
         dragOffset.current.yaw = THREE.MathUtils.clamp(
           dragOffset.current.yaw - dx * sensitivity,
@@ -302,6 +302,15 @@ export default function CameraRig({
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
+
+    // Responsive FOV: widen smoothly on portrait mobile screens so tree, flowers, moon, and heart fit cleanly
+    const aspect = size.width / Math.max(1, size.height);
+    const portraitBlend = aspect < 1.0 ? Math.min(1, Math.max(0, (1.0 - aspect) / 0.54)) : 0;
+    const targetFov = THREE.MathUtils.lerp(50, 68, portraitBlend);
+    if (Math.abs(camera.fov - targetFov) > 0.08) {
+      camera.fov = targetFov;
+      camera.updateProjectionMatrix();
+    }
 
     nightProgressRef.current = animState.current.night;
     scene3ProgressRef.current = animState.current.scene3;

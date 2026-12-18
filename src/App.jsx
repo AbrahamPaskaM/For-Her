@@ -131,7 +131,7 @@ export default function App() {
   const showLoading = !(sceneReady && minDelayElapsed);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#211633]">
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#211633]">
       <Suspense fallback={null}>
         <GardenScene
           qualityPreset={qualityPreset}
@@ -155,6 +155,7 @@ export default function App() {
         <CinematicOverlay
           currentScene={currentScene}
           heartExplodedCount={heartExplodedCount}
+          cinematicMode={cinematicMode}
         />
       )}
 

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mulberry32 } from '../../utils/noise';
 
-const MOON_POS = new THREE.Vector3(-14.5, 31.5, -108);
+const MOON_POS = new THREE.Vector3(-11.0, 31.5, -108);
 
 function ShootingStars({ nightProgressRef }) {
   const matRef = useRef();

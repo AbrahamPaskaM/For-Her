@@ -69,7 +69,7 @@ export function createGrassMaterial({
       uCursorActive: { value: 0 },
       uSunDir: { value: new THREE.Vector3(0.28, 0.22, -0.93).normalize() },
       uMoonDir: { value: new THREE.Vector3(-0.18, 0.44, -0.88).normalize() },
-      uTreeLightPos: { value: new THREE.Vector3(-6.2, 3.2, -22.5) },
+      uTreeLightPos: { value: new THREE.Vector3(-4.8, 3.2, -22.5) },
       uSunsetFogColor: { value: sunsetFog.clone() },
       uNightFogColor: { value: nightFog.clone() },
       uFogDensity: { value: 0.0125 },

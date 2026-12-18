@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { getTerrainHeight, mulberry32 } from '../../utils/noise';
 
-export const TREE_BASE_POS = [-6.2, getTerrainHeight(-6.2, -22.5), -22.5];
+export const TREE_BASE_POS = [-4.8, getTerrainHeight(-4.8, -22.5), -22.5];
 
 /**
  * Builds a single fluted, organic pine bough tier geometry with drooping branch tips.

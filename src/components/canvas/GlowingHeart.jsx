@@ -5,7 +5,7 @@ import { Html } from '@react-three/drei';
 import { mulberry32 } from '../../utils/noise';
 import { GARDEN_CONFIG } from '../../config/gardenConfig';
 
-export const HEART_WORLD_POS = new THREE.Vector3(3.4, 15.2, -52);
+export const HEART_WORLD_POS = new THREE.Vector3(2.1, 16.0, -52);
 
 function sampleHeartPoint(t, scale = 0.36) {
   const s = Math.sin(t);
@@ -534,7 +534,7 @@ export default function GlowingHeart({
 
       {/* "I LOVE YOU" + "Merry Christmas, My Love." centered inside the Heart */}
       <Html
-        position={[0, -0.8, 0]}
+        position={[0, -0.85, 0]}
         center
         pointerEvents="none"
         zIndexRange={[15, 0]}
@@ -544,10 +544,10 @@ export default function GlowingHeart({
           className="pointer-events-none select-none flex flex-col items-center text-center whitespace-nowrap transition-opacity duration-500"
           style={{ opacity: 0 }}
         >
-          <span className="font-serif-display text-xl sm:text-2xl md:text-3xl font-medium tracking-[0.28em] text-[#FFF8F0] text-glow-heart">
+          <span className="font-serif-display text-sm sm:text-xl md:text-2xl lg:text-3xl font-medium tracking-[0.2em] sm:tracking-[0.28em] text-[#FFF8F0] text-glow-heart">
             {GARDEN_CONFIG.story.heartText.primary}
           </span>
-          <span className="mt-1 font-serif-display text-xs sm:text-sm italic tracking-[0.12em] text-[#E8C98A] text-glow-gold">
+          <span className="mt-0.5 sm:mt-1 font-serif-display text-[10px] sm:text-xs md:text-sm italic tracking-[0.08em] sm:tracking-[0.12em] text-[#E8C98A] text-glow-gold">
             {GARDEN_CONFIG.story.heartText.secondary}
           </span>
         </div>
@@ -562,7 +562,7 @@ export default function GlowingHeart({
         onPointerOut={() => setHovered(false)}
         onClick={handleHeartClick}
       >
-        <sphereGeometry args={[7.2, 16, 16]} />
+        <sphereGeometry args={[7.8, 16, 16]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 

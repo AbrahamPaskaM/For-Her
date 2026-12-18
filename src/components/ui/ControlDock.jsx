@@ -39,18 +39,19 @@ export default function ControlDock({
     <>
       {/* Top Exploration Bar (hidden cleanly in Cinematic Mode) */}
       <div
-        className={`fixed top-4 left-4 right-4 z-30 flex items-center justify-between pointer-events-none transition-all duration-700 ${
+        className={`fixed top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-30 flex items-center justify-between gap-2 pointer-events-none transition-all duration-700 ${
           cinematicMode ? 'opacity-0 -translate-y-3' : 'opacity-100 translate-y-0'
         }`}
       >
-        <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[#E8C98A]/35 bg-[#211633]/65 px-3 py-1 backdrop-blur-xl shadow-[0_6px_24px_rgba(12,6,24,0.5)]">
+        <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[#E8C98A]/35 bg-[#211633]/70 px-2.5 sm:px-3 py-1 backdrop-blur-xl shadow-[0_6px_24px_rgba(12,6,24,0.5)]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#E8C98A] shadow-[0_0_8px_rgba(232,201,138,0.9)]" />
-          <span className="font-sans-ui text-[10px] tracking-[0.18em] uppercase text-[#FFF8F0]/85">
-            {GARDEN_CONFIG.ui.exploreBadge}
+          <span className="font-sans-ui text-[9px] sm:text-[10px] tracking-[0.14em] sm:tracking-[0.18em] uppercase text-[#FFF8F0]/85">
+            <span className="sm:hidden">Explore</span>
+            <span className="hidden sm:inline">{GARDEN_CONFIG.ui.exploreBadge}</span>
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#E8C98A]/35 bg-[#211633]/65 p-1 backdrop-blur-xl shadow-[0_6px_24px_rgba(12,6,24,0.5)]">
+        <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 rounded-full border border-[#E8C98A]/35 bg-[#211633]/70 p-0.5 sm:p-1 backdrop-blur-xl shadow-[0_6px_24px_rgba(12,6,24,0.5)]">
           {[1, 2, 3].map((sceneNum) => (
             <button
               key={sceneNum}
@@ -88,13 +89,13 @@ export default function ControlDock({
       </div>
 
       {/* Bottom Floating Dark-Purple & Champagne-Gold Glass Controls */}
-      <div className="fixed bottom-4 sm:bottom-5 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 max-w-[95vw]">
-        {/* Secondary Environment Controls (tucked cleanly when Cinematic Mode is enabled) */}
+      <div className="fixed bottom-3 sm:bottom-5 left-1/2 z-30 -translate-x-1/2 flex flex-col-reverse sm:flex-row items-center gap-1.5 sm:gap-2 max-w-[94vw] pb-[env(safe-area-inset-bottom)]">
+        {/* Secondary Environment Controls (stacked cleanly above primary bar on mobile when Explore is active) */}
         <div
-          className={`flex items-center gap-2 rounded-full border border-[#E8C98A]/35 bg-[#211633]/65 px-3 py-1.5 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,6,24,0.55)] transition-all duration-700 origin-right ${
+          className={`flex items-center gap-2 rounded-full border border-[#E8C98A]/35 bg-[#211633]/72 px-3 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,6,24,0.55)] transition-all duration-500 origin-bottom sm:origin-right ${
             cinematicMode
-              ? 'opacity-0 scale-90 pointer-events-none max-w-0 px-0 border-0 overflow-hidden'
-              : 'opacity-100 scale-100 pointer-events-auto'
+              ? 'opacity-0 scale-90 pointer-events-none max-h-0 sm:max-h-12 max-w-0 py-0 px-0 border-0 overflow-hidden'
+              : 'opacity-100 scale-100 pointer-events-auto max-h-12'
           }`}
         >
           <button
@@ -108,7 +109,7 @@ export default function ControlDock({
             ) : (
               <Sun className="h-3.5 w-3.5 text-[#F5A9C8]" />
             )}
-            <span className="hidden md:inline">{isNight ? 'Midnight' : 'Dusk'}</span>
+            <span className="hidden sm:inline">{isNight ? 'Midnight' : 'Dusk'}</span>
           </button>
 
           <div className="h-3.5 w-px bg-[#E8C98A]/25" />
@@ -126,7 +127,7 @@ export default function ControlDock({
               value={windIntensity}
               onChange={(e) => onChangeWind(parseFloat(e.target.value))}
               aria-label="Wind intensity"
-              className="garden-slider w-14 sm:w-18"
+              className="garden-slider w-16 sm:w-18"
             />
           </label>
 
@@ -143,30 +144,30 @@ export default function ControlDock({
             }`}
           >
             <Sparkles className="h-3.5 w-3.5 text-[#F5A9C8]" />
-            <span className="hidden md:inline">Sparkles</span>
+            <span className="hidden sm:inline">Sparkles</span>
           </button>
         </div>
 
         {/* Compact Primary Christmas Control Capsule */}
-        <div className="flex items-center gap-1 rounded-full border border-[#E8C98A]/35 bg-[#211633]/68 px-2 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,6,24,0.55)]">
+        <div className="flex items-center gap-1 rounded-full border border-[#E8C98A]/35 bg-[#211633]/72 px-2 py-1 backdrop-blur-xl shadow-[0_8px_28px_rgba(12,6,24,0.55)]">
           {/* Music Toggle */}
           <button
             type="button"
             onClick={onToggleSound}
             title={soundEnabled ? 'Mute Christmas piano' : 'Play romantic Christmas piano'}
             aria-label={soundEnabled ? 'Mute Christmas piano' : 'Play romantic Christmas piano'}
-            className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
+            className={`flex h-8 sm:h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
               soundEnabled
-                ? 'bg-[#C83E52]/45 text-[#FFF8F0] border border-[#E8C98A]/40'
+                ? 'bg-[#C83E52]/50 text-[#FFF8F0] border border-[#E8C98A]/40'
                 : 'text-[#FFF8F0]/80 hover:bg-white/10 hover:text-[#FFF8F0]'
             }`}
           >
             {soundEnabled ? (
               <Music className="h-3.5 w-3.5 text-[#E8C98A]" />
             ) : (
-              <VolumeX className="h-3.5 w-3.5 text-[#FFF8F0]/70" />
+              <VolumeX className="h-3.5 w-3.5 text-[#FFF8F0]/75" />
             )}
-            <span className="hidden sm:inline">Music</span>
+            <span>Music</span>
           </button>
 
           {/* Snow Toggle */}
@@ -175,14 +176,14 @@ export default function ControlDock({
             onClick={onToggleSnow}
             title={snowEnabled ? 'Pause snowfall' : 'Enable snowfall'}
             aria-label={snowEnabled ? 'Pause snowfall' : 'Enable snowfall'}
-            className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
+            className={`flex h-8 sm:h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
               snowEnabled
                 ? 'bg-[#E8C98A]/18 text-[#FFF8F0] border border-[#E8C98A]/35'
                 : 'text-[#FFF8F0]/65 hover:bg-white/10 hover:text-[#FFF8F0]'
             }`}
           >
             <Snowflake className="h-3.5 w-3.5 text-[#FFF8F0]" />
-            <span className="hidden sm:inline">Snow</span>
+            <span>Snow</span>
           </button>
 
           {/* Cinematic Mode Toggle */}
@@ -190,7 +191,7 @@ export default function ControlDock({
             type="button"
             onClick={onToggleCinematic}
             title={cinematicMode ? 'Switch to Free Explore & Controls' : 'Resume Cinematic Mode'}
-            className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
+            className={`flex h-8 sm:h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] transition cursor-pointer whitespace-nowrap ${
               cinematicMode
                 ? 'bg-[#F5A9C8]/20 text-[#FFF8F0] border border-[#F5A9C8]/35'
                 : 'text-[#FFF8F0]/85 hover:bg-white/10'
@@ -215,7 +216,7 @@ export default function ControlDock({
             onClick={onToggleFullscreen}
             title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-[#FFF8F0]/80 hover:bg-white/10 hover:text-[#E8C98A] transition cursor-pointer"
+            className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full text-[#FFF8F0]/80 hover:bg-white/10 hover:text-[#E8C98A] transition cursor-pointer"
           >
             {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>

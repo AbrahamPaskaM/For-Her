@@ -5,6 +5,7 @@ import { GARDEN_CONFIG } from '../../config/gardenConfig';
 export default function CinematicOverlay({
   currentScene,
   heartExplodedCount,
+  cinematicMode,
 }) {
   const centerMsgRef = useRef(null);
   const chapterRef = useRef(null);
@@ -16,7 +17,6 @@ export default function CinematicOverlay({
   const activeExplosionMsg =
     explosionMsgs[(Math.max(1, heartExplodedCount) - 1) % explosionMsgs.length];
 
-  // Smooth fade-in of the Romantic Christmas Message on mount
   useEffect(() => {
     if (!centerMsgRef.current) return;
     gsap.fromTo(
@@ -33,7 +33,6 @@ export default function CinematicOverlay({
     );
   }, []);
 
-  // Subtle chapter transition
   useEffect(() => {
     if (!chapterRef.current) return;
     gsap.fromTo(
@@ -43,7 +42,6 @@ export default function CinematicOverlay({
     );
   }, [currentScene]);
 
-  // Floating romantic message triggered when clicking the glowing sky heart
   useEffect(() => {
     if (heartExplodedCount === 0 || !whisperRef.current) return;
     gsap.killTweensOf(whisperRef.current);
@@ -70,39 +68,45 @@ export default function CinematicOverlay({
   }, [heartExplodedCount]);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-4 sm:px-8 pt-6 sm:pt-8 pb-24 sm:pb-28">
+    <div
+      className={`pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-4 sm:px-8 transition-all duration-500 ${
+        cinematicMode
+          ? 'pt-5 sm:pt-8 pb-22 sm:pb-26'
+          : 'pt-14 sm:pt-14 pb-28 sm:pb-26'
+      }`}
+    >
       {/* Subtle Top Chapter Eyebrow */}
-      <div ref={chapterRef} className="flex flex-col items-center text-center">
-        <span className="font-sans-ui text-[10px] sm:text-[11px] tracking-[0.28em] uppercase text-[#E8C98A]/80">
+      <div ref={chapterRef} className="flex max-w-[90vw] flex-col items-center text-center">
+        <span className="font-sans-ui text-[9px] sm:text-[11px] tracking-[0.22em] sm:tracking-[0.28em] uppercase text-[#E8C98A]/85">
           {chapter.eyebrow}
         </span>
-        <span className="mt-1 font-serif-display text-xs sm:text-sm italic text-[#FFF8F0]/65">
+        <span className="mt-0.5 sm:mt-1 font-serif-display text-[11px] sm:text-sm italic text-[#FFF8F0]/65">
           {chapter.whisper}
         </span>
       </div>
 
-      {/* Floating Romantic Heart-Explosion Message (appears when heart is clicked) */}
+      {/* Floating Romantic Heart-Explosion Message */}
       <div
         ref={whisperRef}
-        className="opacity-0 rounded-full border border-[#E8C98A]/30 bg-[#211633]/50 px-5 py-2 backdrop-blur-md text-center"
+        className="opacity-0 max-w-[88vw] rounded-2xl sm:rounded-full border border-[#E8C98A]/30 bg-[#211633]/55 px-4 sm:px-5 py-1.5 sm:py-2 backdrop-blur-md text-center"
       >
-        <p className="font-serif-display text-base sm:text-xl italic tracking-wide text-[#FFF8F0] text-glow-heart">
+        <p className="font-serif-display text-sm sm:text-xl italic tracking-wide text-[#FFF8F0] text-glow-heart">
           {activeExplosionMsg}
         </p>
       </div>
 
-      {/* Center-Lower Romantic Christmas Message framed cleanly above foreground flowers */}
+      {/* Center-Lower Romantic Christmas Message */}
       <div
         ref={centerMsgRef}
-        className="opacity-0 mb-2 sm:mb-4 flex max-w-xl flex-col items-center text-center"
+        className="opacity-0 mb-1 sm:mb-4 flex max-w-[92vw] sm:max-w-xl flex-col items-center text-center"
       >
-        <h1 className="font-script text-5xl sm:text-6xl md:text-7xl leading-none text-[#FFF8F0] text-glow-heart">
+        <h1 className="font-script text-[2.65rem] sm:text-6xl md:text-7xl leading-none text-[#FFF8F0] text-glow-heart">
           {mainTitle}
         </h1>
-        <h2 className="mt-1 font-serif-display text-xl sm:text-2xl md:text-3xl font-light tracking-[0.26em] uppercase text-[#E8C98A] text-glow-gold">
+        <h2 className="mt-0.5 sm:mt-1 font-serif-display text-base sm:text-2xl md:text-3xl font-light tracking-[0.22em] sm:tracking-[0.26em] uppercase text-[#E8C98A] text-glow-gold">
           {secondaryTitle}
         </h2>
-        <p className="mt-2.5 max-w-md font-serif-display text-sm sm:text-base md:text-lg italic leading-relaxed text-[#FFF8F0]/88 text-glow-warm">
+        <p className="mt-1.5 sm:mt-2.5 max-w-xs sm:max-w-md font-serif-display text-xs sm:text-base md:text-lg italic leading-snug sm:leading-relaxed text-[#FFF8F0]/88 text-glow-warm">
           {supporting}
         </p>
       </div>

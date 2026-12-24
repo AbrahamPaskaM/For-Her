@@ -77,6 +77,12 @@ export const GARDEN_CONFIG = {
         title: 'Until We Meet',
         message:
           'Satu hal yang paling aku harapkan di tahun depan adalah bisa ketemu kamu secara langsung. Bukan cuma lewat layar atau suara, tapi benar-benar bisa duduk bareng, menghabiskan waktu, dan merayakan hari seperti natal, paskah, dan lainya. Semoga tahun depan kita nggak cuma punya rencana, tapi juga punya kesempatan untuk mewujudkannya.',
+        photo: {
+          src: '/images/our-memory.jpg',
+          alt: 'Our moment together in the game',
+          caption:
+            'Mungkin sekarang kita cuma bisa ketemu di dalam game, tapi setiap momen bersamamu selalu berarti.',
+        },
       },
       {
         id: 'gift-4',

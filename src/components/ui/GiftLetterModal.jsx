@@ -148,6 +148,28 @@ export default function GiftLetterModal({
               {gift.message}
             </p>
 
+            {/* Optional Polaroid Memory Photo (Gift 3 — Until We Meet) */}
+            {gift.photo && (
+              <figure className="relative mx-auto mt-5 max-w-[260px] sm:max-w-[285px] -rotate-[1.2deg] rounded-sm border border-[#D8C7AE]/80 bg-[#FFFDF9] p-2.5 pb-4 shadow-[0_10px_28px_rgba(58,36,48,0.18)]">
+                {/* Tiny decorative champagne-gold washi tape */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-2 left-1/2 h-4 w-14 -translate-x-1/2 rotate-[2deg] rounded-[2px] bg-[#E8C98A]/60 shadow-sm backdrop-blur-[1px]"
+                />
+                <div className="overflow-hidden rounded-[2px] bg-[#1e1524]">
+                  <img
+                    src={gift.photo.src}
+                    alt={gift.photo.alt}
+                    className="block h-auto w-full object-cover"
+                    loading="eager"
+                  />
+                </div>
+                <figcaption className="mt-2.5 px-1 font-serif-display text-[0.82rem] sm:text-[0.88rem] italic leading-snug text-[#5C3A45]">
+                  {gift.photo.caption}
+                </figcaption>
+              </figure>
+            )}
+
             {/* Final message shown once all 4 gifts have been opened */}
             {allOpened && (
               <div className="mx-auto mt-5 rounded-2xl border border-[#C9A66B]/55 bg-[#FFF9F2]/75 px-4 py-2.5">

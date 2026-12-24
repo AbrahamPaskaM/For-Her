@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { getTerrainHeight, mulberry32 } from '../../utils/noise';
+import ChristmasGifts from './ChristmasGifts';
 
 export const TREE_BASE_POS = [-5.3, getTerrainHeight(-5.3, -22.5), -22.5];
 
@@ -98,66 +99,21 @@ function createStarGeometry(outerR = 0.42, innerR = 0.18, depth = 0.12) {
   return geom;
 }
 
-const GIFT_BOX_MATS = new Map();
-const GIFT_RIBBON_MATS = new Map();
-
-function getGiftBoxMaterial(color) {
-  if (!GIFT_BOX_MATS.has(color)) {
-    GIFT_BOX_MATS.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.06 }));
-  }
-  return GIFT_BOX_MATS.get(color);
-}
-
-function getGiftRibbonMaterial(color) {
-  if (!GIFT_RIBBON_MATS.has(color)) {
-    GIFT_RIBBON_MATS.set(
-      color,
-      new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.15,
-        roughness: 0.28,
-        metalness: 0.55,
-      })
-    );
-  }
-  return GIFT_RIBBON_MATS.get(color);
-}
-
-function GiftBox({ position, rotationY = 0, size = [0.65, 0.52, 0.65], boxColor, ribbonColor }) {
-  const [w, h, d] = size;
-  const boxMat = getGiftBoxMaterial(boxColor);
-  const ribMat = getGiftRibbonMaterial(ribbonColor);
-
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, h * 0.5, 0]} material={boxMat}>
-        <boxGeometry args={[w, h, d]} />
-      </mesh>
-      <mesh position={[0, h * 0.92, 0]} material={boxMat}>
-        <boxGeometry args={[w * 1.06, h * 0.2, d * 1.06]} />
-      </mesh>
-      <mesh position={[0, h * 0.52, 0]} material={ribMat}>
-        <boxGeometry args={[w * 1.07, h * 1.02, d * 0.16]} />
-      </mesh>
-      <mesh position={[0, h * 0.52, 0]} material={ribMat}>
-        <boxGeometry args={[w * 0.16, h * 1.02, d * 1.07]} />
-      </mesh>
-      <mesh position={[-w * 0.14, h * 1.08, 0]} rotation={[0.3, 0, 0.45]} material={ribMat}>
-        <torusGeometry args={[w * 0.13, 0.026, 6, 12]} />
-      </mesh>
-      <mesh position={[w * 0.14, h * 1.08, 0]} rotation={[-0.3, 0, -0.45]} material={ribMat}>
-        <torusGeometry args={[w * 0.13, 0.026, 6, 12]} />
-      </mesh>
-    </group>
-  );
-}
-
 export default function ChristmasTree({
   nightProgressRef,
   treeLightProgressRef,
   snowEnabled,
   qualityPreset,
+  lightsOn = true,
+  lightColor = 'gold',
+  starOn = true,
+  sparkleNonce = 0,
+  letterOpen = false,
+  activeGiftIdx = -1,
+  openedGiftIds = [],
+  onTreeClick,
+  onOpenGiftBox,
+  onSecretStarUnlocked,
 }) {
   const boughsRef = useRef();
   const pineMatRef = useRef();
@@ -168,6 +124,14 @@ export default function ChristmasTree({
   const starMatRef = useRef();
   const ornamentsRef = useRef();
   const pointLightRef = useRef();
+  const burstMatRef = useRef();
+  const sparkleBurstStartRef = useRef(-999);
+  const currentTimeRef = useRef(0);
+  const starClicksRef = useRef(0);
+  const [starBoost, setStarBoost] = useState(0);
+  const treeTapStartRef = useRef({ x: 0, y: 0, t: 0 });
+  const starTapStartRef = useRef({ x: 0, y: 0, t: 0 });
+  const colorWeightsRef = useRef(new THREE.Vector3(1, 0, 0));
 
   const treeHeight = 8.4;
   const boughCount = qualityPreset.treeBoughsCount || 210;
@@ -347,6 +311,7 @@ export default function ChristmasTree({
         uniforms: {
           uTime: { value: 0 },
           uTreeLight: { value: 1 },
+          uColorWeights: { value: new THREE.Vector3(1, 0, 0) }, // smooth blend: x=gold, y=pink, z=multi
           uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
         },
         vertexShader: /* glsl */ `
@@ -368,6 +333,7 @@ export default function ChristmasTree({
           }
         `,
         fragmentShader: /* glsl */ `
+          uniform vec3 uColorWeights;
           varying float vGlow;
           varying float vHue;
           void main() {
@@ -376,11 +342,16 @@ export default function ChristmasTree({
             if (d > 0.5) discard;
             float core = exp(-d * d * 28.0);
             float halo = exp(-d * 5.2) * 0.42;
-            vec3 gold = vec3(0.91, 0.79, 0.54);
-            vec3 warmAmber = vec3(1.0, 0.89, 0.66);
-            vec3 roseTint = vec3(0.85, 0.55, 0.67);
-            vec3 col = vHue > 0.88 ? roseTint : mix(gold, warmAmber, core);
-            gl_FragColor = vec4(col * 1.38, (core + halo) * vGlow);
+            vec3 gold = vec3(0.95, 0.80, 0.50);
+            vec3 warmAmber = vec3(1.0, 0.90, 0.68);
+            vec3 roseTint = vec3(0.96, 0.58, 0.76);
+            vec3 pineTeal = vec3(0.42, 0.90, 0.68);
+            vec3 rubyRed = vec3(0.96, 0.36, 0.46);
+            vec3 colGold = vHue > 0.88 ? roseTint : mix(gold, warmAmber, core);
+            vec3 colPink = mix(roseTint, vec3(1.0, 0.86, 0.92), core * 0.55);
+            vec3 colMulti = vHue < 0.33 ? rubyRed : (vHue < 0.66 ? gold : pineTeal);
+            vec3 col = colGold * uColorWeights.x + colPink * uColorWeights.y + colMulti * uColorWeights.z;
+            gl_FragColor = vec4(col * 1.28, (core + halo) * vGlow);
           }
         `,
       }),
@@ -425,6 +396,86 @@ export default function ChristmasTree({
     []
   );
 
+  // Magical golden particle sparkle burst (lightweight on mobile)
+  const sparkleBurstGeom = useMemo(() => {
+    const bCount = qualityPreset.tier === 'low' ? 68 : 112;
+    const rng = mulberry32(1299);
+    const pos = new Float32Array(bCount * 3);
+    const vel = new Float32Array(bCount * 3);
+    const seed = new Float32Array(bCount * 2);
+    for (let i = 0; i < bCount; i++) {
+      const ang = rng() * Math.PI * 2;
+      const h = 1.0 + rng() * 6.5;
+      const r = 0.4 + rng() * 2.2;
+      pos[i * 3] = Math.cos(ang) * r;
+      pos[i * 3 + 1] = h;
+      pos[i * 3 + 2] = Math.sin(ang) * r;
+      vel[i * 3] = Math.cos(ang) * (0.8 + rng() * 1.8);
+      vel[i * 3 + 1] = 0.8 + rng() * 2.2;
+      vel[i * 3 + 2] = Math.sin(ang) * (0.8 + rng() * 1.8);
+      seed[i * 2] = rng();
+      seed[i * 2 + 1] = 0.7 + rng() * 0.9;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aVel', new THREE.BufferAttribute(vel, 3));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 2));
+    return g;
+  }, [qualityPreset.tier]);
+
+  const sparkleBurstMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uAge: { value: 99 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        },
+        vertexShader: /* glsl */ `
+          attribute vec3 aVel;
+          attribute vec2 aSeed;
+          uniform float uAge;
+          uniform float uPixelRatio;
+          varying float vAlpha;
+          void main() {
+            float p = clamp(uAge / 2.6, 0.0, 1.0);
+            if (uAge < 0.0 || p >= 1.0) {
+              vAlpha = 0.0;
+              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+              gl_PointSize = 0.0;
+              return;
+            }
+            float drag = 1.0 - exp(-uAge * 1.6);
+            vec3 pos = position + aVel * drag;
+            float fade = smoothstep(0.0, 0.1, p) * (1.0 - smoothstep(0.35, 1.0, p));
+            vAlpha = fade * (0.65 + 0.35 * sin(uAge * 8.0 + aSeed.x * 12.0));
+            vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+            gl_PointSize = clamp(aSeed.y * uPixelRatio * (115.0 / max(-mv.z, 1.0)), 1.6, 9.0);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          varying float vAlpha;
+          void main() {
+            if (vAlpha < 0.01) discard;
+            float d = length(gl_PointCoord - 0.5);
+            if (d > 0.5) discard;
+            float glow = exp(-d * d * 24.0) + exp(-d * 5.0) * 0.35;
+            gl_FragColor = vec4(vec3(1.0, 0.87, 0.56) * 1.35, glow * vAlpha);
+          }
+        `,
+      }),
+    []
+  );
+
+  useEffect(() => {
+    if (sparkleNonce > 0) {
+      sparkleBurstStartRef.current = currentTimeRef.current;
+    }
+  }, [sparkleNonce]);
+
   useEffect(() => {
     return () => {
       boughGeometry.dispose();
@@ -433,25 +484,40 @@ export default function ChristmasTree({
       lightsMat.dispose();
       starGeometry.dispose();
       starHaloMat.dispose();
+      sparkleBurstGeom.dispose();
+      sparkleBurstMat.dispose();
     };
-  }, [boughGeometry, pineMaterial, lightsGeom, lightsMat, starGeometry, starHaloMat]);
+  }, [boughGeometry, pineMaterial, lightsGeom, lightsMat, starGeometry, starHaloMat, sparkleBurstGeom, sparkleBurstMat]);
 
-  useFrame(({ clock, camera }) => {
+  useFrame(({ clock, camera }, delta) => {
+    const dt = Math.min(delta, 0.05);
     const t = clock.elapsedTime;
-    const treeLight = treeLightProgressRef?.current ?? 1.0;
+    currentTimeRef.current = t;
+    const baseTreeLight = treeLightProgressRef?.current ?? 1.0;
+    const activeLights = lightsOn ? baseTreeLight : 0.0;
+    const activeStar = starOn ? baseTreeLight : 0.0;
+
+    // Smoothly transition fairy light color palette instead of snapping
+    const targetW = colorWeightsRef.current;
+    targetW.set(
+      THREE.MathUtils.lerp(targetW.x, lightColor === 'gold' ? 1 : 0, dt * 4.2),
+      THREE.MathUtils.lerp(targetW.y, lightColor === 'pink' ? 1 : 0, dt * 4.2),
+      THREE.MathUtils.lerp(targetW.z, lightColor === 'multi' ? 1 : 0, dt * 4.2)
+    );
 
     if (pineMatRef.current) {
       pineMatRef.current.uniforms.uNightProgress.value = nightProgressRef.current;
-      pineMatRef.current.uniforms.uTreeLight.value = treeLight;
+      pineMatRef.current.uniforms.uTreeLight.value = activeLights;
       pineMatRef.current.uniforms.uSnowEnabled.value = snowEnabled ? 1.0 : 0.2;
     }
     if (lightsMatRef.current) {
       lightsMatRef.current.uniforms.uTime.value = t;
-      lightsMatRef.current.uniforms.uTreeLight.value = treeLight;
+      lightsMatRef.current.uniforms.uTreeLight.value = activeLights;
+      lightsMatRef.current.uniforms.uColorWeights.value.copy(targetW);
     }
     if (starHaloMatRef.current) {
       starHaloMatRef.current.uniforms.uTime.value = t;
-      starHaloMatRef.current.uniforms.uTreeLight.value = treeLight;
+      starHaloMatRef.current.uniforms.uTreeLight.value = activeStar * (1.0 + starBoost * 0.65);
     }
     if (starHaloRef.current) {
       starHaloRef.current.quaternion.copy(camera.quaternion);
@@ -460,12 +526,40 @@ export default function ChristmasTree({
       starMeshRef.current.rotation.y = Math.sin(t * 0.55) * 0.24;
     }
     if (starMatRef.current) {
-      starMatRef.current.emissiveIntensity = 0.2 + treeLight * 1.1;
+      starMatRef.current.emissiveIntensity = activeStar * (1.35 + starBoost * 1.1);
     }
     if (pointLightRef.current) {
-      pointLightRef.current.intensity = 1.2 + treeLight * 4.8;
+      pointLightRef.current.intensity = lightsOn ? 1.2 + baseTreeLight * 4.8 : 0.25;
+      pointLightRef.current.color.set(
+        lightColor === 'pink' ? '#F5A9C8' : '#E8C98A'
+      );
+    }
+    if (burstMatRef.current) {
+      burstMatRef.current.uniforms.uAge.value = t - sparkleBurstStartRef.current;
     }
   });
+
+  const handleGiftSelect = (idx) => {
+    sparkleBurstStartRef.current = currentTimeRef.current;
+    onOpenGiftBox?.(idx);
+  };
+
+  const handleStarClick = (e) => {
+    e.stopPropagation();
+    const dx = e.clientX - starTapStartRef.current.x;
+    const dy = e.clientY - starTapStartRef.current.y;
+    const elapsed = performance.now() - starTapStartRef.current.t;
+    if (Math.hypot(dx, dy) >= 10 || elapsed >= 300 || e.delta >= 10) return;
+
+    starClicksRef.current += 1;
+    sparkleBurstStartRef.current = currentTimeRef.current;
+    if (starClicksRef.current >= 5) {
+      starClicksRef.current = 0;
+      setStarBoost(1);
+      onSecretStarUnlocked?.();
+      setTimeout(() => setStarBoost(0), 6500);
+    }
+  };
 
   return (
     <group position={TREE_BASE_POS}>
@@ -477,9 +571,22 @@ export default function ChristmasTree({
           <meshStandardMaterial color="#38231a" roughness={0.92} />
         </mesh>
 
-        {/* Dark Inner Pine Silhouette Column */}
-        <mesh position={[0, 4.1, 0]}>
-          <coneGeometry args={[1.65, 6.4, 12]} />
+        {/* Dark Inner Pine Silhouette Column (also acts as clean click target to open tree controls) */}
+        <mesh
+          position={[0, 4.1, 0]}
+          onPointerDown={(e) => {
+            treeTapStartRef.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            const dx = e.clientX - treeTapStartRef.current.x;
+            const dy = e.clientY - treeTapStartRef.current.y;
+            const elapsed = performance.now() - treeTapStartRef.current.t;
+            if (Math.hypot(dx, dy) >= 10 || elapsed >= 300 || e.delta >= 10) return;
+            onTreeClick?.();
+          }}
+        >
+          <coneGeometry args={[2.1, 6.6, 12]} />
           <meshStandardMaterial color="#092218" roughness={0.95} />
         </mesh>
 
@@ -493,7 +600,7 @@ export default function ChristmasTree({
           <primitive object={pineMaterial} ref={pineMatRef} attach="material" />
         </instancedMesh>
 
-        {/* Warm Golden Fairy Lights */}
+        {/* Warm Golden / Pink / Multicolor Fairy Lights */}
         <points key={`tree-lights-${qualityPreset.treeLightsCount}`} geometry={lightsGeom}>
           <primitive object={lightsMat} ref={lightsMatRef} attach="material" />
         </points>
@@ -509,8 +616,14 @@ export default function ChristmasTree({
           />
         </instancedMesh>
 
-        {/* Glowing Golden Star Topper */}
-        <group position={[0, 8.22, 0]}>
+        {/* Glowing Golden Star Topper (Secret Easter Egg: click 5 times) */}
+        <group
+          position={[0, 8.22, 0]}
+          onPointerDown={(e) => {
+            starTapStartRef.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+          }}
+          onClick={handleStarClick}
+        >
           <mesh ref={starMeshRef} geometry={starGeometry}>
             <meshStandardMaterial
               ref={starMatRef}
@@ -525,18 +638,30 @@ export default function ChristmasTree({
             <planeGeometry args={[2.8, 2.8]} />
             <primitive object={starHaloMat} ref={starHaloMatRef} attach="material" />
           </mesh>
+          {/* Generous invisible hit sphere for star clicks/taps */}
+          <mesh>
+            <sphereGeometry args={[0.9, 8, 8]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
         </group>
+
+        {/* Magical Sparkle Burst */}
+        <points geometry={sparkleBurstGeom} frustumCulled={false}>
+          <primitive object={sparkleBurstMat} ref={burstMatRef} attach="material" />
+        </points>
       </group>
 
-      {/* Warm Illumination Onto Surrounding Flowers & Snow */}
-      <pointLight ref={pointLightRef} position={[0, 2.8, 0.8]} color="#E8C98A" intensity={5.8} distance={22} decay={1.65} />
+      {/* Subtle Warm Fill Light improving dark pine branch & gift visibility */}
+      <pointLight ref={pointLightRef} position={[0.4, 3.0, 2.2]} color="#E8C98A" intensity={6.6} distance={24} decay={1.55} />
+      <pointLight position={[-1.8, 2.2, 3.6]} color="#f5d4a0" intensity={1.8} distance={10} decay={1.8} />
 
-      {/* Realistic Wrapped Christmas Presents Clearly Visible Underneath */}
-      <GiftBox position={[-1.25, 0, 1.48]} rotationY={0.38} size={[0.74, 0.52, 0.68]} boxColor="#A82E43" ribbonColor="#E8C98A" />
-      <GiftBox position={[1.15, 0, 1.56]} rotationY={-0.42} size={[0.64, 0.46, 0.64]} boxColor="#FFF9F2" ribbonColor="#A82E43" />
-      <GiftBox position={[0.04, 0, 1.85]} rotationY={0.14} size={[0.84, 0.4, 0.65]} boxColor="#302342" ribbonColor="#E8C98A" />
-      <GiftBox position={[-0.58, 0, 1.98]} rotationY={-0.25} size={[0.46, 0.38, 0.46]} boxColor="#174C35" ribbonColor="#E8C98A" />
-      <GiftBox position={[1.68, 0, 0.66]} rotationY={0.68} size={[0.56, 0.46, 0.52]} boxColor="#A82E43" ribbonColor="#FFF9F2" />
+      {/* Four Sculpted, Luxury Wrapped 3D Christmas Presents Clearly Visible Underneath */}
+      <ChristmasGifts
+        letterOpen={letterOpen}
+        activeGiftIdx={activeGiftIdx}
+        openedGiftIds={openedGiftIds}
+        onOpenGiftBox={handleGiftSelect}
+      />
     </group>
   );
 }

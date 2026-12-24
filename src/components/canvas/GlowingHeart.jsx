@@ -502,7 +502,10 @@ export default function GlowingHeart({
 
   const hitMeshRef = useRef();
   const auraMeshRef = useRef();
+  const cueRingRef = useRef();
+  const cueMatRef = useRef();
   const burstPointsRef = useRef();
+  const hasInteractedRef = useRef(false);
   const tapStartRef = useRef({ x: 0, y: 0, t: 0 });
   const isTouchDevice = useMemo(
     () => typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false),
@@ -809,6 +812,18 @@ export default function GlowingHeart({
     auraMat.uniforms.uVisibility.value = heartBlendRef.current * nightVis * enabled;
     auraMat.uniforms.uHover.value = hoverLerpRef.current;
 
+    if (cueRingRef.current && cueMatRef.current) {
+      const showCue = !hasInteractedRef.current && stageRef.current === 'HEART' && heartBlendRef.current > 0.85;
+      cueRingRef.current.quaternion.copy(camera.quaternion);
+      cueRingRef.current.position.copy(HEART_WORLD_POS);
+      cueRingRef.current.position.y += slowFloatY;
+      // Very gentle slow expanding invitation shimmer ring (~4.5s loop)
+      const cycle = (t * 0.22) % 1.0;
+      const s = THREE.MathUtils.lerp(4.8, 7.6, cycle);
+      cueRingRef.current.scale.set(s, s, 1);
+      cueMatRef.current.opacity = showCue ? Math.sin(cycle * Math.PI) * 0.22 : 0;
+    }
+
     burstMat.uniforms.uAge.value = burstAge;
 
     if (burstPointsRef.current) {
@@ -836,6 +851,7 @@ export default function GlowingHeart({
     // Strict tap-vs-drag detection (< 10px travel and < 300ms) so swiping sky never toggles heart/text
     if (Math.hypot(dx, dy) >= 10 || elapsed >= 300 || e.delta >= 10) return;
 
+    hasInteractedRef.current = true;
     burstStartRef.current = currentTimeRef.current;
 
     if (stageRef.current === 'TEXT') {
@@ -866,6 +882,19 @@ export default function GlowingHeart({
       {/* Soft ambient rose-gold aura behind landed heart / cursive text */}
       <mesh ref={auraMeshRef} position={HEART_WORLD_POS} material={auraMat}>
         <planeGeometry args={[1, 1]} />
+      </mesh>
+
+      {/* Subtle invitation halo ring encouraging first click/tap on the heart */}
+      <mesh ref={cueRingRef} position={HEART_WORLD_POS}>
+        <ringGeometry args={[0.94, 1.0, 48]} />
+        <meshBasicMaterial
+          ref={cueMatRef}
+          color="#E8C98A"
+          transparent
+          opacity={0}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
       </mesh>
 
       {/* Brief sparkle burst centered on active formation when toggling HEART <-> TEXT */}

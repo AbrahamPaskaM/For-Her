@@ -213,10 +213,11 @@ const FlowerField = forwardRef(function FlowerField(
         const treeDx = x - -5.3;
         const treeDz = z - -22.5;
         const treeDist = Math.hypot(treeDx, treeDz);
-        if (treeDist < 3.25) {
+        const clearRadius = treeDz > 0 ? 3.85 : 3.25;
+        if (treeDist < clearRadius) {
           const pushAngle = Math.atan2(treeDz, treeDx) || rng() * Math.PI * 2;
-          x = -5.3 + Math.cos(pushAngle) * (3.25 + rng() * 1.4);
-          z = -22.5 + Math.sin(pushAngle) * (3.25 + rng() * 1.4);
+          x = -5.3 + Math.cos(pushAngle) * (clearRadius + rng() * 1.4);
+          z = -22.5 + Math.sin(pushAngle) * (clearRadius + rng() * 1.4);
         }
 
         const patchNoise = fbm2D(x * 0.08 + sIdx * 7.3, z * 0.08 - sIdx * 5.1, 2);
@@ -232,17 +233,17 @@ const FlowerField = forwardRef(function FlowerField(
         tiltQuat.setFromUnitVectors(up, slopeNormal);
         yawQuat.setFromAxisAngle(up, rng() * Math.PI * 2);
 
-        // Varied stem heights & fuller bloom widths so near-camera flowers frame petals naturally without bare stems
+        // Slightly reduced (~12%) hero foreground flower scale so blooms stay lush without obscuring gifts
         let scaleXZ;
         let scaleY;
         if (heroScaleXZ > 0) {
-          scaleXZ = heroScaleXZ;
-          scaleY = heroScaleY;
+          scaleXZ = heroScaleXZ * 0.88;
+          scaleY = heroScaleY * 0.88;
         } else if (isNearZone) {
-          scaleXZ = 0.96 + rng() * 0.30;
-          scaleY = 0.60 + rng() * 0.28;
+          scaleXZ = (0.96 + rng() * 0.30) * 0.88;
+          scaleY = (0.60 + rng() * 0.28) * 0.88;
         } else {
-          const uniform = (0.74 + rng() * 0.34) * (isForeground ? 1.0 : 1.06);
+          const uniform = (0.74 + rng() * 0.34) * (isForeground ? 0.96 : 1.04);
           scaleXZ = uniform;
           scaleY = uniform;
         }

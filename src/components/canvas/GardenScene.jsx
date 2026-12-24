@@ -141,15 +141,34 @@ export default function GardenScene({
   giftOpened,
   cinematicMode,
   manualNightTarget,
+  atmospherePreset,
+  cameraPreset,
+  cameraPresetNonce,
+  resetViewNonce,
   replaySignal,
   jumpToSceneSignal,
   windIntensity,
   snowEnabled,
+  snowMode,
   particlesEnabled,
+  treeLightsOn,
+  treeLightColor,
+  treeStarOn,
+  treeSparkleNonce,
+  letterOpen,
+  activeGiftIdx,
+  openedGiftIds,
+  wishLaunchNonce,
+  wishPaused,
+  onTreeClick,
+  onOpenGiftBox,
+  onSecretStarUnlocked,
+  onShootingStarClick,
   onSceneChange,
   onRevealStageChange,
   onDayNightSync,
   onHeartExplode,
+  onFlowerMessage,
   onReady,
   onAutoDowngrade,
   onContextLost,
@@ -170,8 +189,9 @@ export default function GardenScene({
     bloomBurstQueueRef.current.push({ position, color });
     if (withAudio) {
       audioEngine.playBloomChime(seed);
+      onFlowerMessage?.();
     }
-  }, []);
+  }, [onFlowerMessage]);
 
   const handleGroundClick = useCallback((point) => {
     flowerFieldRef.current?.triggerNearestFlowerAt(point);
@@ -246,6 +266,10 @@ export default function GardenScene({
           giftOpened={giftOpened}
           cinematicMode={cinematicMode}
           manualNightTarget={manualNightTarget}
+          atmospherePreset={atmospherePreset}
+          cameraPreset={cameraPreset}
+          cameraPresetNonce={cameraPresetNonce}
+          resetViewNonce={resetViewNonce}
           replaySignal={replaySignal}
           jumpToSceneSignal={jumpToSceneSignal}
           nightProgressRef={nightProgressRef}
@@ -262,6 +286,9 @@ export default function GardenScene({
         <CelestialBodies
           nightProgressRef={nightProgressRef}
           qualityPreset={qualityPreset}
+          onShootingStarClick={onShootingStarClick}
+          wishLaunchNonce={wishLaunchNonce}
+          wishPaused={wishPaused}
         />
 
         <Terrain
@@ -299,12 +326,23 @@ export default function GardenScene({
           treeLightProgressRef={treeLightProgressRef}
           snowEnabled={snowEnabled}
           qualityPreset={qualityPreset}
+          lightsOn={treeLightsOn}
+          lightColor={treeLightColor}
+          starOn={treeStarOn}
+          sparkleNonce={treeSparkleNonce}
+          letterOpen={letterOpen}
+          activeGiftIdx={activeGiftIdx}
+          openedGiftIds={openedGiftIds}
+          onTreeClick={onTreeClick}
+          onOpenGiftBox={onOpenGiftBox}
+          onSecretStarUnlocked={onSecretStarUnlocked}
         />
 
         <ChristmasDecorations qualityPreset={qualityPreset} />
 
         <SnowSystem
           snowEnabled={snowEnabled}
+          snowMode={snowMode}
           snowRevealRef={snowRevealRef}
           windIntensity={windIntensity}
           qualityPreset={qualityPreset}
@@ -314,6 +352,8 @@ export default function GardenScene({
           nightProgressRef={nightProgressRef}
           particlesEnabled={particlesEnabled}
           windIntensity={windIntensity}
+          cursorPosRef={cursorPosRef}
+          cursorActiveRef={cursorActiveRef}
           qualityPreset={qualityPreset}
           bloomBurstQueueRef={bloomBurstQueueRef}
         />

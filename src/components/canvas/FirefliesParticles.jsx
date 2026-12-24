@@ -5,18 +5,77 @@ import { getTerrainHeight, mulberry32 } from '../../utils/noise';
 
 const MAX_BLOOM_SPARKS = 240;
 
+function sampleMiniHeart(t, scale = 0.085) {
+  const s = Math.sin(t);
+  const c = Math.cos(t);
+  return [
+    16 * s * s * s * scale,
+    (13 * c - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * scale,
+  ];
+}
+
 export default function FirefliesParticles({
   nightProgressRef,
   particlesEnabled,
   windIntensity,
+  cursorPosRef,
+  cursorActiveRef,
   qualityPreset,
   bloomBurstQueueRef,
 }) {
   const pollenMatRef = useRef();
   const sparkPointsRef = useRef();
+  const gardenFireflyMeshRef = useRef();
+  const gatherStateRef = useRef({
+    active: false,
+    center: new THREE.Vector3(0, 1.8, 0),
+    timer: 0,
+    gatherCount: 0,
+    brightIdx: -1,
+    brightTimer: 0,
+  });
 
-  // 1. Warm Sunset Pollen & Gentle Ambient Meadow Dust Motes
-  // (Sky heart & rising firefly choreography now lives in unified GlowingHeart.jsx)
+  // 1. Interactive Garden Fireflies (react to cursor, brighten on click, gather to form a small glowing heart!)
+  const gardenFireflies = useMemo(() => {
+    const count = qualityPreset.tier === 'low' ? 24 : 36;
+    const rng = mulberry32(4291);
+    const items = [];
+    for (let i = 0; i < count; i++) {
+      const x = (rng() - 0.5) * 18;
+      const z = -14 + rng() * 20;
+      const y = getTerrainHeight(x, z) + 0.6 + rng() * 1.9;
+      const [hx, hy] = sampleMiniHeart((i / count) * Math.PI * 2, 0.078);
+      items.push({
+        baseX: x,
+        baseY: y,
+        baseZ: z,
+        x,
+        y,
+        z,
+        phase: rng() * Math.PI * 2,
+        speed: 0.6 + rng() * 0.65,
+        heartX: hx,
+        heartY: hy,
+      });
+    }
+    return items;
+  }, [qualityPreset.tier]);
+
+  const gfDummy = useMemo(() => new THREE.Object3D(), []);
+  const gfGeom = useMemo(() => new THREE.SphereGeometry(0.055, 8, 8), []);
+  const gfMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#ffe8a8',
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    []
+  );
+
+  // 2. Warm Sunset Pollen & Gentle Ambient Meadow Dust Motes
   const pollenGeom = useMemo(() => {
     const count = qualityPreset.pollenCount;
     const rng = mulberry32(3091);
@@ -101,7 +160,7 @@ export default function FirefliesParticles({
     []
   );
 
-  // 2. Interactive Click-to-Bloom Sparkle Pool (CPU-animated tiny ring buffer)
+  // 3. Interactive Click-to-Bloom Sparkle Pool (CPU-animated tiny ring buffer)
   const sparkPool = useMemo(() => {
     const positions = new Float32Array(MAX_BLOOM_SPARKS * 3);
     const colors = new Float32Array(MAX_BLOOM_SPARKS * 3);
@@ -169,8 +228,10 @@ export default function FirefliesParticles({
       pollenMat.dispose();
       sparkPool.geometry.dispose();
       sparkMaterial.dispose();
+      gfGeom.dispose();
+      gfMat.dispose();
     };
-  }, [pollenGeom, pollenMat, sparkPool.geometry, sparkMaterial]);
+  }, [pollenGeom, pollenMat, sparkPool.geometry, sparkMaterial, gfGeom, gfMat]);
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -182,6 +243,60 @@ export default function FirefliesParticles({
       pollenMatRef.current.uniforms.uNightProgress.value = nightProgressRef.current;
       pollenMatRef.current.uniforms.uWind.value = windIntensity;
       pollenMatRef.current.uniforms.uEnabled.value = enabled;
+    }
+
+    // Animate interactive garden fireflies (cursor reactivity + brief mini heart gather)
+    if (gardenFireflyMeshRef.current) {
+      const gs = gatherStateRef.current;
+      if (gs.active) {
+        gs.timer -= dt;
+        if (gs.timer <= 0) {
+          gs.active = false;
+          gs.gatherCount = 0;
+        }
+      }
+      if (gs.brightTimer > 0) gs.brightTimer -= dt;
+
+      const cursor = cursorPosRef?.current;
+      const cActive = cursorActiveRef?.current > 0.1;
+
+      for (let i = 0; i < gardenFireflies.length; i++) {
+        const f = gardenFireflies[i];
+        let tx = f.baseX + Math.sin(t * f.speed + f.phase) * 0.9;
+        let ty = f.baseY + Math.sin(t * f.speed * 1.3 + f.phase) * 0.38;
+        let tz = f.baseZ + Math.cos(t * f.speed * 0.9 + f.phase) * 0.85;
+
+        if (gs.active) {
+          // Form a delicate small glowing heart above the flower bed
+          tx = gs.center.x + f.heartX;
+          ty = gs.center.y + f.heartY;
+          tz = gs.center.z;
+        } else if (cActive && cursor) {
+          const dx = cursor.x - f.x;
+          const dz = cursor.z - f.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 4.0) {
+            tx += dx * 0.25;
+            tz += dz * 0.25;
+            ty += 0.25;
+          }
+        }
+
+        const lerpK = Math.min(1, dt * (gs.active ? 3.2 : 1.9));
+        f.x = THREE.MathUtils.lerp(f.x, tx, lerpK);
+        f.y = THREE.MathUtils.lerp(f.y, ty, lerpK);
+        f.z = THREE.MathUtils.lerp(f.z, tz, lerpK);
+
+        const twinkle = 0.65 + 0.35 * Math.sin(t * 2.2 + f.phase);
+        const boost = i === gs.brightIdx && gs.brightTimer > 0 ? 1.9 : gs.active ? 1.25 : 1.0;
+        const s = enabled * twinkle * boost * (0.65 + 0.35 * nightProgressRef.current);
+
+        gfDummy.position.set(f.x, f.y, f.z);
+        gfDummy.scale.setScalar(Math.max(0.001, s));
+        gfDummy.updateMatrix();
+        gardenFireflyMeshRef.current.setMatrixAt(i, gfDummy.matrix);
+      }
+      gardenFireflyMeshRef.current.instanceMatrix.needsUpdate = true;
     }
 
     // Drain any queued click-to-bloom burst events
@@ -211,8 +326,37 @@ export default function FirefliesParticles({
     }
   });
 
+  const handleFireflyClick = (e) => {
+    e.stopPropagation();
+    if (e.delta > 10) return;
+    const gs = gatherStateRef.current;
+    gs.brightIdx = e.instanceId ?? 0;
+    gs.brightTimer = 1.6;
+    gs.gatherCount += 1;
+
+    // Sparkle feedback on the clicked firefly
+    bloomBurstQueueRef.current.push({
+      position: e.point.clone(),
+      color: '#ffd98e',
+    });
+
+    // When enough fireflies gather (3 taps), briefly form a small glowing heart above the flowers
+    if (gs.gatherCount >= 3) {
+      gs.active = true;
+      gs.center.set(e.point.x, Math.max(e.point.y + 1.1, 2.2), e.point.z);
+      gs.timer = 4.2;
+      gs.gatherCount = 0;
+    }
+  };
+
   return (
     <group>
+      <instancedMesh
+        ref={gardenFireflyMeshRef}
+        args={[gfGeom, gfMat, gardenFireflies.length]}
+        frustumCulled={false}
+        onClick={handleFireflyClick}
+      />
       <points geometry={pollenGeom} frustumCulled={false}>
         <primitive object={pollenMat} ref={pollenMatRef} attach="material" />
       </points>

@@ -1,7 +1,22 @@
 /**
- * Pure Web Audio API Romantic Christmas Piano Synthesizer & Winter Soundscape.
- * Starts strictly after explicit user interaction (respecting browser autoplay rules).
+ * Garden Audio Engine — Plays background track (/audio/about-you.mp3) with smooth
+ * fades, iOS Safari gesture unlock, tab visibility pause/resume, and subtle Web Audio
+ * interactive chimes / soft winter breeze. Falls back to built-in piano if MP3 fails.
  */
+
+export const MUSIC_TRACKS = [
+  { id: 'about-you', title: 'About You', artist: 'The 1975', src: '/audio/about-you.mp3' },
+  { id: 'coming-up-roses', title: 'Coming Up Roses', artist: 'Harry Styles', src: '/audio/coming-up-roses.mp3' },
+];
+const DEFAULT_SLIDER_VOLUME = 0.45;
+// Mastered tracks sound very loud at linear low percentages; cap & shape perceptually.
+const MAX_MUSIC_GAIN = 0.45;
+
+function sliderToGain(sliderVal) {
+  const s = Math.min(1, Math.max(0, Number(sliderVal) || 0));
+  if (s <= 0) return 0;
+  return Math.pow(s, 2.2) * MAX_MUSIC_GAIN;
+}
 
 function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -48,12 +63,138 @@ class GardenAudioEngine {
     this.windFilter = null;
     this.windGain = null;
     this.enabled = false;
+    this.ambientWindEnabled = true;
+    this.bellSfxEnabled = true;
     this.initialized = false;
     this.windIntensity = 0.46;
     this.nightProgress = 0.85;
     this.schedulerId = null;
     this.stepIndex = 0;
     this.nextNoteTime = 0;
+
+    // HTML5 Audio background playlist state
+    this.music = null;
+    this.musicFailed = false;
+    this.musicFadeRaf = null;
+    this.musicTargetVol = 0;
+    this.musicVolume = DEFAULT_SLIDER_VOLUME;
+    this.trackIndex = 0;
+    this.trackListeners = new Set();
+  }
+
+  onTrackChange(listener) {
+    this.trackListeners.add(listener);
+    return () => this.trackListeners.delete(listener);
+  }
+
+  emitTrackChange() {
+    this.trackListeners.forEach((cb) => cb(this.trackIndex));
+  }
+
+  getTrackIndex() {
+    return this.trackIndex;
+  }
+
+  selectTrack(index, autoPlay = true) {
+    const nextIdx = ((index % MUSIC_TRACKS.length) + MUSIC_TRACKS.length) % MUSIC_TRACKS.length;
+    this.trackIndex = nextIdx;
+    this.musicFailed = false;
+    this.initMusic();
+    if (this.music) {
+      this.music.src = MUSIC_TRACKS[nextIdx].src;
+      this.music.currentTime = 0;
+      this.music.load();
+      if (autoPlay && this.enabled) {
+        this.music.volume = 0;
+        this.music.play().then(() => {
+          this.fadeMusicTo(this.getMusicGain(), 900);
+        }).catch(() => {});
+      }
+    }
+    this.emitTrackChange();
+  }
+
+  nextTrack() {
+    this.selectTrack(this.trackIndex + 1, this.enabled);
+  }
+
+  prevTrack() {
+    this.selectTrack(this.trackIndex - 1, this.enabled);
+  }
+
+  getMusicGain() {
+    return sliderToGain(this.musicVolume);
+  }
+
+  setVolume(vol) {
+    const clamped = Math.min(1, Math.max(0, Number(vol) || 0));
+    this.musicVolume = clamped;
+    if (this.musicFadeRaf !== null) {
+      cancelAnimationFrame(this.musicFadeRaf);
+      this.musicFadeRaf = null;
+    }
+    if (this.music && this.enabled) {
+      this.music.volume = sliderToGain(clamped);
+    }
+    if (this.ctx && this.masterGain && this.enabled) {
+      const now = this.ctx.currentTime;
+      const base = this.musicFailed ? 0.45 : 0.16;
+      const scaled = base * Math.pow(clamped / Math.max(0.01, DEFAULT_SLIDER_VOLUME), 1.4);
+      this.masterGain.gain.setTargetAtTime(Math.min(0.65, scaled), now, 0.05);
+    }
+  }
+
+  initMusic() {
+    if (this.music || this.musicFailed || typeof window === 'undefined') return;
+    try {
+      const audio = new Audio(MUSIC_TRACKS[this.trackIndex].src);
+      audio.loop = false;
+      audio.preload = 'auto';
+      audio.volume = 0;
+      audio.playsInline = true;
+      audio.addEventListener('ended', () => {
+        if (this.enabled) {
+          this.nextTrack();
+        }
+      });
+      audio.addEventListener('error', () => {
+        this.musicFailed = true;
+        // Fall back smoothly to procedural piano if track fails to load
+        if (this.enabled) {
+          this.init();
+          this.startPianoLoop();
+        }
+      });
+      this.music = audio;
+    } catch {
+      this.musicFailed = true;
+    }
+  }
+
+  fadeMusicTo(target, durationMs = 900, onDone = null) {
+    if (!this.music) return;
+    if (this.musicFadeRaf !== null) {
+      cancelAnimationFrame(this.musicFadeRaf);
+      this.musicFadeRaf = null;
+    }
+    this.musicTargetVol = target;
+    const startVol = this.music.volume;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      if (!this.music) return;
+      const p = Math.min(1, (now - startTime) / Math.max(1, durationMs));
+      const eased = 1 - Math.pow(1 - p, 2);
+      this.music.volume = Math.min(1, Math.max(0, startVol + (target - startVol) * eased));
+      if (p < 1) {
+        this.musicFadeRaf = requestAnimationFrame(step);
+      } else {
+        this.musicFadeRaf = null;
+        onDone?.();
+      }
+    };
+
+    this.musicFadeRaf = requestAnimationFrame(step);
   }
 
   createImpulseResponse(ctx, duration = 2.4, decay = 2.6) {
@@ -204,22 +345,27 @@ class GardenAudioEngine {
   }
 
   /**
-   * Synchronously unlocks Web Audio API inside a user gesture handler (iOS Safari requirement).
+   * Synchronously unlocks Web Audio API & HTML5 Audio inside a user gesture handler (iOS Safari requirement).
    */
   unlock() {
     this.init();
-    if (!this.ctx) return;
-    if (this.ctx.state === 'suspended') {
+    this.initMusic();
+    if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     try {
-      const silent = this.ctx.createBuffer(1, 1, 22050);
-      const src = this.ctx.createBufferSource();
-      src.buffer = silent;
-      src.connect(this.ctx.destination);
-      src.start(0);
+      if (this.ctx) {
+        const silent = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      }
     } catch {
       // Ignore if buffer unlock is unnecessary
+    }
+    if (this.music && !this.musicFailed && this.music.paused) {
+      this.music.play().catch(() => {});
     }
   }
 
@@ -228,6 +374,13 @@ class GardenAudioEngine {
    */
   pauseForHidden() {
     this.stopPianoLoop();
+    if (this.musicFadeRaf !== null) {
+      cancelAnimationFrame(this.musicFadeRaf);
+      this.musicFadeRaf = null;
+    }
+    if (this.music && !this.music.paused) {
+      this.music.pause();
+    }
     if (this.ctx && this.ctx.state === 'running') {
       this.ctx.suspend().catch(() => {});
     }
@@ -237,35 +390,100 @@ class GardenAudioEngine {
    * Resumes audio cleanly when the user returns to the foreground tab.
    */
   resumeFromVisible() {
-    if (!this.enabled || !this.ctx) return;
-    if (this.ctx.state === 'suspended') {
+    if (!this.enabled) return;
+    if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    this.startPianoLoop();
+    if (this.music && !this.musicFailed) {
+      this.music.play().catch(() => {});
+      this.fadeMusicTo(this.getMusicGain(), 600);
+    } else if (this.ctx) {
+      this.startPianoLoop();
+    }
   }
 
   async setEnabled(shouldEnable) {
     this.enabled = shouldEnable;
     if (shouldEnable) {
       this.init();
-      if (!this.ctx) return;
-      if (this.ctx.state === 'suspended') {
-        await this.ctx.resume();
+      this.initMusic();
+      if (this.ctx && this.ctx.state === 'suspended') {
+        await this.ctx.resume().catch(() => {});
       }
-      const now = this.ctx.currentTime;
-      this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-      this.masterGain.gain.linearRampToValueAtTime(0.55, now + 1.1);
-      this.startPianoLoop();
-    } else {
-      this.stopPianoLoop();
       if (this.ctx && this.masterGain) {
         const now = this.ctx.currentTime;
         this.masterGain.gain.cancelScheduledValues(now);
         this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-        this.masterGain.gain.linearRampToValueAtTime(0, now + 0.65);
+        // Keep Web Audio chimes/breeze subtle beneath the MP3 song
+        this.masterGain.gain.linearRampToValueAtTime(this.musicFailed ? 0.45 : 0.16, now + 0.9);
+      }
+
+      if (this.music && !this.musicFailed) {
+        this.stopPianoLoop();
+        try {
+          if (this.music.paused) {
+            await this.music.play();
+          }
+          this.fadeMusicTo(this.getMusicGain(), 1200);
+        } catch {
+          // If MP3 playback is rejected, fall back cleanly to procedural piano
+          if (this.ctx) this.startPianoLoop();
+        }
+      } else if (this.ctx) {
+        this.startPianoLoop();
+      }
+    } else {
+      this.stopPianoLoop();
+      if (this.music && !this.music.paused) {
+        this.fadeMusicTo(0, 600, () => {
+          if (!this.enabled && this.music) {
+            this.music.pause();
+          }
+        });
+      }
+      if (this.ctx && this.masterGain) {
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+        this.masterGain.gain.linearRampToValueAtTime(0, now + 0.55);
       }
     }
+  }
+
+  setAmbientWindEnabled(enabled) {
+    this.ambientWindEnabled = Boolean(enabled);
+    if (this.initialized && this.ctx && this.windGain) {
+      const now = this.ctx.currentTime;
+      const target = this.ambientWindEnabled && this.enabled ? 0.04 + this.windIntensity * 0.1 : 0;
+      this.windGain.gain.setTargetAtTime(target, now, 0.25);
+    }
+  }
+
+  setBellSfxEnabled(enabled) {
+    this.bellSfxEnabled = Boolean(enabled);
+  }
+
+  /**
+   * Subtle crystalline winter bell chime (used on gift opening, wish submission, secret star).
+   */
+  playBellChime(baseMidi = 84) {
+    if (!this.bellSfxEnabled || !this.enabled || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    [baseMidi, baseMidi + 4, baseMidi + 7].forEach((midi, idx) => {
+      const t = now + idx * 0.09;
+      const osc = this.ctx.createOscillator();
+      const env = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(midiToFreq(midi), t);
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(0.08, t + 0.015);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+      osc.connect(env);
+      env.connect(this.reverbInput || this.masterGain);
+      env.connect(this.dryGain || this.masterGain);
+      osc.start(t);
+      osc.stop(t + 1.55);
+    });
   }
 
   updateAtmosphere(windIntensity, nightProgress) {
@@ -275,24 +493,24 @@ class GardenAudioEngine {
 
     const now = this.ctx.currentTime;
     const cutoff = 200 + windIntensity * 380;
-    const wGain = 0.04 + windIntensity * 0.11;
+    const wGain = this.ambientWindEnabled ? 0.04 + windIntensity * 0.1 : 0;
     this.windFilter.frequency.setTargetAtTime(cutoff, now, 0.25);
     this.windGain.gain.setTargetAtTime(wGain, now, 0.25);
   }
 
   playBloomChime(seed = 0.5) {
-    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    if (!this.bellSfxEnabled || !this.enabled || !this.ctx || !this.masterGain) return;
     const notes = [72, 74, 76, 79, 81, 84];
     const midi = notes[Math.floor(seed * notes.length) % notes.length];
-    this.playPianoNote(midi, 0.5, 1.5, this.ctx.currentTime);
+    this.playPianoNote(midi, 0.45, 1.35, this.ctx.currentTime);
   }
 
   playHeartExplosion() {
-    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    if (!this.bellSfxEnabled || !this.enabled || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const arpeggio = [65, 69, 72, 76, 79, 84, 88];
     arpeggio.forEach((midi, i) => {
-      this.playPianoNote(midi, 0.56, 2.5, now + i * 0.075);
+      this.playPianoNote(midi, 0.5, 2.2, now + i * 0.075);
     });
   }
 }

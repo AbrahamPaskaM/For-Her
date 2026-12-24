@@ -12,8 +12,9 @@ export function getMoonWorldPos(aspect = 16 / 9, target = new THREE.Vector3()) {
 
 export const MOON_WORLD_POS = new THREE.Vector3(48.0, 42.0, -108);
 
-function ShootingStars({ nightProgressRef }) {
+function ShootingStars({ nightProgressRef, onShootingStarClick, wishLaunchNonce = 0, wishPaused = false }) {
   const matRef = useRef();
+  const hitRefs = useRef([]);
   const meteorCount = 3;
 
   const { geometry, meteors } = useMemo(() => {
@@ -115,8 +116,19 @@ function ShootingStars({ nightProgressRef }) {
     };
   }, [geometry, material]);
 
+  useEffect(() => {
+    if (wishLaunchNonce <= 0) return;
+    const m = meteors[0];
+    if (!m) return;
+    m.active = true;
+    m.age = 0;
+    m.duration = 2.0;
+    m.startPos.set(-34, 42, -96);
+    m.dir.set(0.86, -0.34, 0.06).normalize();
+  }, [wishLaunchNonce, meteors]);
+
   useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.05);
+    const dt = wishPaused ? 0 : Math.min(delta, 0.05);
     const posAttr = geometry.attributes.position;
     const alphaAttr = geometry.attributes.aAlpha;
     let dirty = false;
@@ -168,7 +180,13 @@ function ShootingStars({ nightProgressRef }) {
 
           const fade = Math.sin(p * Math.PI);
           for (let k = 0; k < 4; k++) alphaAttr.setX(b + k, fade);
+          if (hitRefs.current[i]) {
+            hitRefs.current[i].position.set(hx, hy, hz);
+            hitRefs.current[i].visible = true;
+          }
         }
+      } else if (hitRefs.current[i]) {
+        hitRefs.current[i].visible = false;
       }
     }
 
@@ -182,13 +200,39 @@ function ShootingStars({ nightProgressRef }) {
   });
 
   return (
-    <mesh geometry={geometry} frustumCulled={false}>
-      <primitive object={material} ref={matRef} attach="material" />
-    </mesh>
+    <group>
+      <mesh geometry={geometry} frustumCulled={false}>
+        <primitive object={material} ref={matRef} attach="material" />
+      </mesh>
+      {/* Clickable hit-spheres tracking active shooting stars for Make a Wish */}
+      {meteors.map((_, i) => (
+        <mesh
+          key={i}
+          ref={(el) => {
+            hitRefs.current[i] = el;
+          }}
+          visible={false}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.delta > 12) return;
+            onShootingStarClick?.();
+          }}
+        >
+          <sphereGeometry args={[4.5, 8, 8]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
   );
 }
 
-export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
+export default function CelestialBodies({
+  nightProgressRef,
+  qualityPreset,
+  onShootingStarClick,
+  wishLaunchNonce = 0,
+  wishPaused = false,
+}) {
   const { size } = useThree();
   const moonBillboardRef = useRef();
   const moonMatRef = useRef();
@@ -230,12 +274,12 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
           // Smooth bright soft-white disc (no rocky/crater texture)
           float disc = smoothstep(0.24, 0.165, d);
           float limbSoft = smoothstep(0.255, 0.04, d);
-          float innerHalo = exp(-d * d * 9.0) * 0.52;
-          float midHalo = exp(-d * 3.8) * 0.28;
-          float wideHalo = exp(-d * 2.2) * 0.15;
+          float innerHalo = exp(-d * d * 9.5) * 0.40;
+          float midHalo = exp(-d * 4.0) * 0.22;
+          float wideHalo = exp(-d * 2.4) * 0.12;
           float breathe = 0.96 + 0.04 * sin(uTime * 0.65);
 
-          vec3 coreCol = vec3(1.18, 1.15, 1.10);    // bright soft-white core (gentle bloom > 1.0)
+          vec3 coreCol = vec3(1.02, 0.99, 0.94);    // gently radiant ivory core (reduced excessive bloom)
           vec3 haloGold = vec3(0.98, 0.88, 0.72);   // smooth pale-gold inner atmosphere
           vec3 haloLav = vec3(0.66, 0.56, 0.90);    // soft lavender outer sky scatter
 
@@ -385,7 +429,12 @@ export default function CelestialBodies({ nightProgressRef, qualityPreset }) {
         <primitive object={starsMaterial} ref={starsMatRef} attach="material" />
       </points>
 
-      <ShootingStars nightProgressRef={nightProgressRef} />
+      <ShootingStars
+        nightProgressRef={nightProgressRef}
+        onShootingStarClick={onShootingStarClick}
+        wishLaunchNonce={wishLaunchNonce}
+        wishPaused={wishPaused}
+      />
     </group>
   );
 }

@@ -7,6 +7,45 @@ import { getTerrainHeight } from '../../utils/noise';
 const SPIRAL_DURATION = 4.6;
 
 /**
+ * Dedicated camera configurations per viewport class (not simply scaled desktop).
+ */
+export function getViewportCameraConfig(aspect) {
+  if (aspect < 0.68) {
+    // Mobile portrait (e.g., 390x844, 430x932, 360x640)
+    return {
+      tier: 'mobile',
+      fov: aspect < 0.52 ? 72 : 68,
+      pos: [0.0, getTerrainHeight(0.0, 10.2) + 1.12, aspect < 0.52 ? 10.2 : 9.6],
+      look: [aspect < 0.52 ? -1.35 : -1.25, 5.4, -36.0],
+      driftX: 0.65,
+      driftLookX: 0.35,
+    };
+  }
+  if (aspect < 1.25) {
+    // Tablet (portrait 3:4 & landscape 4:3)
+    const t = THREE.MathUtils.clamp((aspect - 0.68) / (1.25 - 0.68), 0, 1);
+    const z = THREE.MathUtils.lerp(8.8, 7.4, t);
+    return {
+      tier: 'tablet',
+      fov: THREE.MathUtils.lerp(62, 52, t),
+      pos: [0.0, getTerrainHeight(0.0, z) + THREE.MathUtils.lerp(1.05, 1.0, t), z],
+      look: [THREE.MathUtils.lerp(-1.15, -0.75, t), THREE.MathUtils.lerp(5.2, 5.3, t), -36.0],
+      driftX: THREE.MathUtils.lerp(0.9, 1.25, t),
+      driftLookX: 0.6,
+    };
+  }
+  // Desktop landscape
+  return {
+    tier: 'desktop',
+    fov: 48,
+    pos: [0.0, getTerrainHeight(0.0, 6.2) + 0.9, 6.2],
+    look: [-0.35, 5.4, -36.0],
+    driftX: 2.1,
+    driftLookX: 1.2,
+  };
+}
+
+/**
  * Pass 1 Camera Choreography:
  * - Smooth spiral-down intro camera when OPEN MY GIFT or Replay is triggered:
  *   starts high above the meadow and spirals smoothly down via k = 1 - ease(t / 4.6)
@@ -18,6 +57,10 @@ export default function CameraRig({
   giftOpened,
   cinematicMode,
   manualNightTarget,
+  atmospherePreset = null,
+  cameraPreset = 'garden',
+  cameraPresetNonce = 0,
+  resetViewNonce = 0,
   replaySignal,
   jumpToSceneSignal,
   nightProgressRef,
@@ -68,6 +111,10 @@ export default function CameraRig({
   const tempPos = useMemo(() => new THREE.Vector3(), []);
   const tempLook = useMemo(() => new THREE.Vector3(), []);
   const tempDir = useMemo(() => new THREE.Vector3(), []);
+  const reducedMotion = useMemo(
+    () => typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false),
+    []
+  );
 
   // Build GSAP spiral-down opening & twilight-to-midnight progression
   useEffect(() => {
@@ -203,7 +250,7 @@ export default function CameraRig({
     }
   }, [jumpToSceneSignal, cinematicMode, onSceneChange, onRevealStageChange, onDayNightSync, landPos, anchorTarget, tempDir]);
 
-  // Manual Dusk / Midnight toggle
+  // Manual Dusk / Midnight toggle (legacy)
   useEffect(() => {
     if (manualNightTarget === null) return;
     if (manualTweenRef.current) {
@@ -215,6 +262,72 @@ export default function CameraRig({
       ease: 'power2.inOut',
     });
   }, [manualNightTarget]);
+
+  // Three-stage Atmosphere Presets (Sunset / Twilight / Christmas Night)
+  useEffect(() => {
+    if (atmospherePreset === null) return;
+    const targetNight =
+      atmospherePreset === 'sunset' ? 0.08 : atmospherePreset === 'twilight' ? 0.52 : 1.0;
+    if (manualTweenRef.current) {
+      manualTweenRef.current.kill();
+    }
+    manualTweenRef.current = gsap.to(animState.current, {
+      night: targetNight,
+      duration: 2.4,
+      ease: 'power2.inOut',
+    });
+  }, [atmospherePreset]);
+
+  // Camera Presets (Main Garden / Christmas Tree / Romantic Heart) & Reset View
+  const lastPresetNonceRef = useRef(0);
+  const lastResetNonceRef = useRef(0);
+  useEffect(() => {
+    if (!cameraPresetNonce && !resetViewNonce) return;
+    const isReset = resetViewNonce !== lastResetNonceRef.current;
+    const isPreset = cameraPresetNonce !== lastPresetNonceRef.current;
+    if (!isReset && !isPreset) return;
+    lastResetNonceRef.current = resetViewNonce;
+    lastPresetNonceRef.current = cameraPresetNonce;
+
+    const targetPreset = isReset ? 'garden' : cameraPreset;
+    const aspect = size.width / Math.max(1, size.height);
+    const vpCfg = getViewportCameraConfig(aspect);
+    let destPos;
+    let destLook;
+    if (targetPreset === 'tree') {
+      const tz = vpCfg.tier === 'mobile' ? -11.2 : -13.2;
+      destPos = new THREE.Vector3(-2.6, getTerrainHeight(-2.6, tz) + 1.9, tz);
+      destLook = new THREE.Vector3(-5.3, 3.6, -22.5);
+    } else if (targetPreset === 'heart') {
+      const hz = vpCfg.tier === 'mobile' ? -12.5 : -16.0;
+      destPos = new THREE.Vector3(1.2, getTerrainHeight(1.2, hz) + 1.8, hz);
+      destLook = new THREE.Vector3(2.4, 10.6, -50.0);
+    } else {
+      destPos = new THREE.Vector3(...vpCfg.pos);
+      destLook = new THREE.Vector3(...vpCfg.look);
+    }
+
+    const dir = destLook.clone().sub(destPos).normalize();
+    const targetYaw = Math.atan2(-dir.x, -dir.z);
+    const targetPitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(dir.y, -0.45, 0.72)), -0.28, 0.68);
+
+    dragOffset.current.yaw = 0;
+    dragOffset.current.pitch = 0;
+
+    gsap.to(freePos.current, {
+      x: destPos.x,
+      y: destPos.y,
+      z: destPos.z,
+      duration: 1.5,
+      ease: 'power2.inOut',
+    });
+    gsap.to(freeLook.current, {
+      yaw: targetYaw,
+      pitch: targetPitch,
+      duration: 1.5,
+      ease: 'power2.inOut',
+    });
+  }, [cameraPreset, cameraPresetNonce, resetViewNonce, size.width, size.height]);
 
   // Pointer, Touch & Keyboard Listeners
   useEffect(() => {
@@ -333,13 +446,11 @@ export default function CameraRig({
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
 
-    // Responsive portrait framing (aspect < 0.85): widen FOV, pull back, and shift target slightly left
-    // so the Christmas tree is never clipped while heart, moon, and lower flowers stay harmoniously framed.
+    // Dedicated viewport configuration (desktop / tablet / mobile portrait)
     const aspect = size.width / Math.max(1, size.height);
-    const portraitBlend = aspect < 0.85 ? Math.min(1, Math.max(0, (0.85 - aspect) / 0.37)) : 0;
-    const targetFov = THREE.MathUtils.lerp(48, 72, portraitBlend);
-    if (Math.abs(camera.fov - targetFov) > 0.08) {
-      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 8.0));
+    const vpCfg = getViewportCameraConfig(aspect);
+    if (Math.abs(camera.fov - vpCfg.fov) > 0.08) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, vpCfg.fov, Math.min(1, dt * 6.5));
       camera.updateProjectionMatrix();
     }
 
@@ -380,35 +491,29 @@ export default function CameraRig({
       const spiralRadius = k * 16.5;
       const spiralHeight = k * 13.5;
 
-      // Gentle breathing drift/orbit once landed (narrower horizontal sway on portrait mobile keeps tree unclipped)
-      const driftAmpX = THREE.MathUtils.lerp(2.1, 0.72, portraitBlend);
-      const driftX = Math.sin(drift * 0.16) * driftAmpX;
-      const driftZ = Math.cos(drift * 0.13) * 1.4 - 1.4 * (1.0 - Math.cos(drift * 0.13));
-      const driftY = Math.sin(drift * 0.25) * 0.16;
-
-      // Pull resting camera smoothly back & slightly higher on portrait viewports
-      const restZ = THREE.MathUtils.lerp(landPos.z, 9.8, portraitBlend);
-      const restY = THREE.MathUtils.lerp(landPos.y, landPos.y + 0.2, portraitBlend);
-      const lookX = THREE.MathUtils.lerp(anchorTarget.x, -1.4, portraitBlend);
-      const lookY = THREE.MathUtils.lerp(anchorTarget.y, 5.2, portraitBlend);
+      // Gentle breathing drift/orbit once landed using viewport-specific bounds (calmer if prefers-reduced-motion)
+      const motionMul = reducedMotion ? 0.25 : 1.0;
+      const driftX = Math.sin(drift * 0.16) * vpCfg.driftX * motionMul;
+      const driftZ = (Math.cos(drift * 0.13) * (vpCfg.tier === 'mobile' ? 0.7 : 1.4) - (vpCfg.tier === 'mobile' ? 0.7 : 1.4) * (1.0 - Math.cos(drift * 0.13))) * motionMul;
+      const driftY = Math.sin(drift * 0.25) * 0.14 * motionMul;
 
       tempPos.set(
-        landPos.x + Math.sin(spiralAngle) * spiralRadius + driftX + parallaxSmoothed.current.x * 0.34,
-        restY + spiralHeight + driftY + parallaxSmoothed.current.y * 0.12,
-        restZ + Math.cos(spiralAngle) * spiralRadius * 0.65 + driftZ
+        vpCfg.pos[0] + Math.sin(spiralAngle) * spiralRadius + driftX + parallaxSmoothed.current.x * 0.3,
+        vpCfg.pos[1] + spiralHeight + driftY + parallaxSmoothed.current.y * 0.1,
+        vpCfg.pos[2] + Math.cos(spiralAngle) * spiralRadius * 0.65 + driftZ
       );
 
       // Keep cleanly above terrain at all times
       const floorY = getTerrainHeight(tempPos.x, tempPos.z) + 0.72;
       if (tempPos.y < floorY) tempPos.y = floorY;
 
-      camera.position.lerp(tempPos, Math.min(1, dt * 5.2));
+      camera.position.lerp(tempPos, Math.min(1, dt * 5.0));
 
       // Look down across the meadow during spiral, tilting gracefully up toward heart & moon on landing
       tempLook.set(
-        lookX + Math.sin(drift * 0.11) * THREE.MathUtils.lerp(1.2, 0.45, portraitBlend),
-        THREE.MathUtils.lerp(lookY, 1.4, k * 0.72),
-        THREE.MathUtils.lerp(anchorTarget.z, -16.0, k * 0.45)
+        vpCfg.look[0] + Math.sin(drift * 0.11) * vpCfg.driftLookX,
+        THREE.MathUtils.lerp(vpCfg.look[1], 1.4, k * 0.72),
+        THREE.MathUtils.lerp(vpCfg.look[2], -16.0, k * 0.45)
       );
 
       tempDir.copy(tempLook).sub(camera.position).normalize();
@@ -452,8 +557,17 @@ export default function CameraRig({
         freePos.current.z -= rightZ * moveSpeed;
       }
 
-      freePos.current.x = THREE.MathUtils.clamp(freePos.current.x, -40, 40);
-      freePos.current.z = THREE.MathUtils.clamp(freePos.current.z, -36, 32);
+      freePos.current.x = THREE.MathUtils.clamp(freePos.current.x, -18, 18);
+      freePos.current.z = THREE.MathUtils.clamp(freePos.current.z, -16, 18);
+      // Prevent clipping directly into the Christmas tree trunk/foliage core (-5.3, -22.5)
+      const tdx = freePos.current.x - -5.3;
+      const tdz = freePos.current.z - -22.5;
+      const tDist = Math.hypot(tdx, tdz);
+      if (tDist < 3.4) {
+        const pushA = Math.atan2(tdz, tdx) || 0;
+        freePos.current.x = -5.3 + Math.cos(pushA) * 3.4;
+        freePos.current.z = -22.5 + Math.sin(pushA) * 3.4;
+      }
       const groundH = getTerrainHeight(freePos.current.x, freePos.current.z);
       freePos.current.y = THREE.MathUtils.lerp(freePos.current.y, groundH + 1.15, dt * 4.5);
 
@@ -462,8 +576,8 @@ export default function CameraRig({
       camera.rotation.y = freeLook.current.yaw - parallaxSmoothed.current.x * 0.06;
       camera.rotation.x = THREE.MathUtils.clamp(
         freeLook.current.pitch + parallaxSmoothed.current.y * 0.04,
-        -0.45,
-        0.85
+        -0.28,
+        0.68
       );
       camera.rotation.z = 0;
     }

@@ -9,6 +9,7 @@ import { mulberry32 } from '../../utils/noise';
  */
 export default function SnowSystem({
   snowEnabled,
+  snowMode = 'medium',
   snowRevealRef,
   windIntensity,
   qualityPreset,
@@ -16,6 +17,9 @@ export default function SnowSystem({
   const matRef = useRef();
   const count = qualityPreset.snowCount;
   const smoothEnableRef = useRef(snowEnabled ? 1 : 0);
+  const modeDensity = snowMode === 'light' ? 0.48 : snowMode === 'magical' ? 1.0 : 0.84;
+  const modeSpeed = snowMode === 'light' ? 0.78 : snowMode === 'magical' ? 1.18 : 1.0;
+  const modeSize = snowMode === 'light' ? 0.88 : snowMode === 'magical' ? 1.12 : 1.0;
 
   const geometry = useMemo(() => {
     const rng = mulberry32(202612);
@@ -52,6 +56,9 @@ export default function SnowSystem({
           uTime: { value: 0 },
           uWind: { value: 0.4 },
           uOpacity: { value: 1 },
+          uDensity: { value: 0.84 },
+          uSpeedMul: { value: 1.0 },
+          uSizeMul: { value: 1.0 },
           uCameraAnchor: { value: new THREE.Vector3() },
           uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
         },
@@ -61,6 +68,9 @@ export default function SnowSystem({
           uniform float uTime;
           uniform float uWind;
           uniform float uOpacity;
+          uniform float uDensity;
+          uniform float uSpeedMul;
+          uniform float uSizeMul;
           uniform vec3 uCameraAnchor;
           uniform float uPixelRatio;
 
@@ -69,11 +79,17 @@ export default function SnowSystem({
 
           void main() {
             vTint = aSeed.w;
+            if (aSeed.w > uDensity) {
+              vAlpha = 0.0;
+              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+              gl_PointSize = 0.0;
+              return;
+            }
 
             float boxW = 56.0;
             float boxH = 24.0;
 
-            float fallDist = uTime * aSeed.y * 1.05;
+            float fallDist = uTime * aSeed.y * 1.05 * uSpeedMul;
             // Natural wind gust variation across the garden
             float gustMod = 0.72 + 0.38 * sin(uTime * 0.35 + position.z * 0.08);
             float windDrift = uTime * (0.34 + uWind * 1.45) * gustMod * (0.65 + aSeed.y * 0.3);
@@ -99,7 +115,7 @@ export default function SnowSystem({
 
             vAlpha = uOpacity * nearFade * farFade * topFade * (0.34 + 0.20 * aSeed.w);
 
-            float rawSize = aSeed.z * uPixelRatio * (26.0 / max(dist, 2.0));
+            float rawSize = aSeed.z * uSizeMul * uPixelRatio * (26.0 / max(dist, 2.0));
             gl_PointSize = clamp(rawSize, 1.2, 6.2);
             gl_Position = projectionMatrix * mv;
           }
@@ -151,6 +167,9 @@ export default function SnowSystem({
       matRef.current.uniforms.uTime.value = clock.elapsedTime;
       matRef.current.uniforms.uWind.value = windIntensity;
       matRef.current.uniforms.uOpacity.value = smoothEnableRef.current;
+      matRef.current.uniforms.uDensity.value = modeDensity;
+      matRef.current.uniforms.uSpeedMul.value = modeSpeed;
+      matRef.current.uniforms.uSizeMul.value = modeSize;
       matRef.current.uniforms.uCameraAnchor.value.copy(camera.position);
     }
   });
